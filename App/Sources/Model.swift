@@ -409,7 +409,7 @@ enum Anim {
         case "pendulo": a.rot = 14 * s; a.dx = 0.03 * s
         case "temblor": a.dx = 0.008 * sin(w * 9.1); a.dy = 0.008 * cos(w * 7.7); a.rot = 1.2 * sin(w * 8.3)
         case "parpadeo": a.opacity = s > -0.2 ? 1 : 0.1
-        case "respirar": a.scale = 1 + 0.06 * s
+        case "respirar": a.scale = 1.04 + 0.04 * s
         case "rebotar": a.dy = -0.05 * abs(s)
         case "volteo": a.sx = abs(cos(w / 2)) < 0.04 ? 0.04 : cos(w / 2)
         case "ola": a.wave = -1 - fmod(t / max(0.1, period), 1)   // negativo: ola continua
