@@ -1,0 +1,605 @@
+import SwiftUI
+import AVFoundation
+import PhotosUI
+
+enum Sel: Hashable { case main(String), overlay(String), text(String), audio(String), layer(String), trans(String)
+    var id: String { switch self { case .main(let i), .overlay(let i), .text(let i), .audio(let i), .layer(let i), .trans(let i): return i } }
+    var isClip: Bool { switch self { case .main, .overlay: return true; default: return false } }
+}
+
+enum Panel: String, Identifiable { var id: String { rawValue }
+    case volume, speed, adjust, filters, effects, layerEffects, layerFilters, layerAdjust, anim, cutout, chroma, mask, blend, opacity, transition
+    case textEdit, captions, captionStyle, voice, voiceFX, audio, sfx, stickers, canvas, beats, kfEase, slip, tts
+}
+
+@MainActor
+final class EditorModel: ObservableObject {
+    @Published private(set) var p: Project
+    @Published var sel: Sel? { didSet { if sel != oldValue, let q = panel, q != .captions { _ = q; panel = nil } } }
+    @Published var panel: Panel?
+    @Published var pps: CGFloat = 60
+    @Published var busy: (text: String, k: Double)?
+    @Published var toast: String?
+    @Published var picking = false              // cuentagotas del croma
+    @Published var tapSubject = false           // elegir sujeto tocando
+    @Published var guides: (x: Bool, y: Bool) = (false, false)
+    @Published var safeZones = false
+    @Published var trimImage: UIImage?
+    @Published private(set) var undoStack: [Project] = []
+    @Published private(set) var redoStack: [Project] = []
+    @Published var newTextFocus = false
+    let player = Player()
+    let dir: URL
+    private var lastKey: String?, lastEdit = Date.distantPast
+    private var structure = 0
+    private var buildTask: Task<Void, Never>?, saveTask: Task<Void, Never>?, settleTask: Task<Void, Never>?
+    var job: Task<Void, Never>?
+    let haptic = UISelectionFeedbackGenerator()
+
+    init(_ p: Project) { self.p = p; dir = Store.dir(p.id); structure = Self.key(p); rebuild(at: 0) }
+
+    var time: Double { player.time }
+    var previewShort: Double { 720 }
+
+    // MARK: Edición con deshacer
+    /// `key` agrupa los cambios seguidos del mismo control en un solo paso de deshacer
+    func edit(_ key: String? = nil, _ f: (inout Project) -> Void) {
+        var n = p; f(&n)
+        guard n != p else { return }
+        if key == nil || key != lastKey || Date().timeIntervalSince(lastEdit) > 1.5 { undoStack.append(p); if undoStack.count > 80 { undoStack.removeFirst() }; redoStack = [] }
+        lastKey = key; lastEdit = Date()
+        set(anchored(from: p, to: n))
+    }
+    private func set(_ n: Project) {
+        p = n
+        let k = Self.key(n)
+        if k != structure { structure = k; rebuild(at: time) } else {
+            player.refresh(n)
+            settleTask?.cancel(); settleTask = Task { try? await Task.sleep(nanoseconds: 350_000_000); if !Task.isCancelled, !player.playing { player.settle() } }
+        }
+        save()
+    }
+    /// Lo que está colocado encima de un clip principal se mueve con él
+    private func anchored(from a: Project, to b: Project) -> Project {
+        guard a.main != b.main, !a.main.isEmpty else { return b }
+        let s0 = a.mainStarts(), s1 = b.mainStarts()
+        var pos: [String: Double] = [:]; for (i, c) in b.main.enumerated() { pos[c.id] = s1[i] }
+        func shift(_ t: Double) -> Double {
+            guard let i = s0.lastIndex(where: { $0 <= t + 1e-6 }), t < s0[i] + a.main[i].dur, let n = pos[a.main[i].id] else { return 0 }
+            return n - s0[i]
+        }
+        var n = b
+        let ov = Dictionary(a.overlays.map { ($0.id, $0.start) }, uniquingKeysWith: { x, _ in x }), tx = Dictionary(a.texts.map { ($0.id, $0.start) }, uniquingKeysWith: { x, _ in x }), la = Dictionary(a.layers.map { ($0.id, $0.start) }, uniquingKeysWith: { x, _ in x })
+        for i in n.overlays.indices where ov[n.overlays[i].id] == n.overlays[i].start { n.overlays[i].start = max(0, n.overlays[i].start + shift(n.overlays[i].start)) }
+        for i in n.texts.indices where tx[n.texts[i].id] == n.texts[i].start { n.texts[i].start = max(0, n.texts[i].start + shift(n.texts[i].start)) }
+        for i in n.layers.indices where la[n.layers[i].id] == n.layers[i].start { n.layers[i].start = max(0, n.layers[i].start + shift(n.layers[i].start)) }
+        Self.fixLanes(&n)
+        return n
+    }
+    func undo() { guard let q = undoStack.popLast() else { return }; redoStack.append(p); lastKey = nil; set(q); checkSel() }
+    func redo() { guard let q = redoStack.popLast() else { return }; undoStack.append(p); lastKey = nil; set(q); checkSel() }
+    private func checkSel() { if let s = sel, !exists(s) { sel = nil } }
+    private func exists(_ s: Sel) -> Bool {
+        switch s {
+        case .main(let i), .trans(let i): return p.main.contains { $0.id == i }
+        case .overlay(let i): return p.overlays.contains { $0.id == i }
+        case .text(let i): return p.texts.contains { $0.id == i }
+        case .audio(let i): return p.audios.contains { $0.id == i }
+        case .layer(let i): return p.layers.contains { $0.id == i }
+        }
+    }
+    private static func key(_ p: Project) -> Int {
+        var h = Hasher()
+        func c(_ c: Clip) {
+            h.combine(c.id); h.combine(c.media.file); h.combine(c.srcStart); h.combine(c.srcDur); h.combine(c.start); h.combine(c.lane); h.combine(c.speed); h.combine(c.curve); h.combine(c.keepPitch)
+            h.combine(c.volume); h.combine(c.fadeIn); h.combine(c.fadeOut); h.combine(c.audioFile); h.combine(c.cut?.matte); h.combine(c.trans?.dur); h.combine(c.kfs.map(\.volume)); if c.kfs.contains(where: { $0.volume != 1 }) { h.combine(c.kfs.map(\.t)) }
+        }
+        p.main.forEach(c); h.combine(0); p.overlays.forEach(c); h.combine(p.audios); h.combine(p.canvas.ratio); h.combine(p.fps); h.combine(p.muteMain); h.combine(p.duration)
+        return h.finalize()
+    }
+    func rebuild(at t: Double) {
+        buildTask?.cancel()
+        let q = p
+        buildTask = Task {
+            let b = await Builder.build(q, dir: dir, size: q.canvasSize(short: previewShort), fps: min(30, q.fps), final: false)
+            if Task.isCancelled { return }
+            if let b { b.box.plan = b.box.plan.with(p); player.load(b, at: t) } else { player.unload() }
+        }
+    }
+    func save(now: Bool = false) {
+        saveTask?.cancel()
+        if now { Store.shared.save(p); return }
+        saveTask = Task { try? await Task.sleep(nanoseconds: 800_000_000); if !Task.isCancelled { Store.shared.save(p) } }
+    }
+    func close() {
+        player.pause(); job?.cancel(); saveTask?.cancel(); buildTask?.cancel()
+        if p.duration < 0.05, undoStack.isEmpty, !Store.shared.projects.contains(where: { $0.id == p.id }) { try? FileManager.default.removeItem(at: dir); player.close(); return }
+        save(now: true); Store.shared.clean(p); makeCover(); player.close()
+    }
+    func makeCover() {
+        let q = p, d = dir
+        Task.detached {
+            guard let i = await Self.still(q, dir: d, at: min(0.5, q.duration / 2), short: 360) else { return }
+            await MainActor.run { Store.shared.setCover(q, i) }
+        }
+    }
+    /// Un fotograma acabado, a la resolución que se pida
+    nonisolated static func still(_ p: Project, dir: URL, at t: Double, short: Double) async -> UIImage? {
+        guard let b = await Builder.build(p, dir: dir, size: p.canvasSize(short: short), fps: 30, final: true) else { return nil }
+        let g = AVAssetImageGenerator(asset: b.comp); g.videoComposition = b.video; g.requestedTimeToleranceBefore = .zero; g.requestedTimeToleranceAfter = .zero
+        guard let r = try? await g.image(at: T(min(t, max(0, p.duration - 0.04)))) else { return nil }
+        return UIImage(cgImage: r.image)
+    }
+
+    // MARK: Selección
+    var mainIndex: Int? { if case .main(let i)? = sel { return p.main.firstIndex { $0.id == i } }; return nil }
+    var clip: Clip? {
+        switch sel { case .main(let i)?, .trans(let i)?: return p.main.first { $0.id == i }; case .overlay(let i)?: return p.overlays.first { $0.id == i }; default: return nil }
+    }
+    var text: TextItem? { if case .text(let i)? = sel { return p.texts.first { $0.id == i } }; return nil }
+    var audio: AudioItem? { if case .audio(let i)? = sel { return p.audios.first { $0.id == i } }; return nil }
+    var layerFX: LayerFX? { if case .layer(let i)? = sel { return p.layers.first { $0.id == i } }; return nil }
+    func range(_ s: Sel) -> (Double, Double)? {
+        switch s {
+        case .main(let i), .trans(let i): guard let k = p.main.firstIndex(where: { $0.id == i }) else { return nil }; return (p.mainStarts()[k], p.main[k].dur)
+        case .overlay(let i): return p.overlays.first { $0.id == i }.map { ($0.start, $0.dur) }
+        case .text(let i): return p.texts.first { $0.id == i }.map { ($0.start, $0.dur) }
+        case .audio(let i): return p.audios.first { $0.id == i }.map { ($0.start, $0.dur) }
+        case .layer(let i): return p.layers.first { $0.id == i }.map { ($0.start, $0.dur) }
+        }
+    }
+    var selRange: (Double, Double)? { sel.flatMap(range) }
+    var localT: Double { guard let r = selRange else { return 0 }; return min(r.1, max(0, time - r.0)) }
+
+    func editClip(_ key: String? = nil, _ f: (inout Clip) -> Void) {
+        let k = key.map { $0 + (sel?.id ?? "") }
+        edit(k) { q in
+            switch sel {
+            case .main(let i)?, .trans(let i)?: if let k = q.main.firstIndex(where: { $0.id == i }) { f(&q.main[k]) }
+            case .overlay(let i)?: if let k = q.overlays.firstIndex(where: { $0.id == i }) { f(&q.overlays[k]) }
+            default: break
+            }
+        }
+    }
+    func editText(_ key: String? = nil, _ f: (inout TextItem) -> Void) {
+        guard case .text(let i)? = sel else { return }
+        edit(key.map { $0 + i }) { q in if let k = q.texts.firstIndex(where: { $0.id == i }) { f(&q.texts[k]) } }
+    }
+    /// Estilo del texto elegido; en subtítulos se cambia el de todos a la vez
+    func editStyle(_ key: String? = nil, _ f: (inout TextStyle) -> Void) {
+        guard let x = text else { return }
+        if x.caption { edit(key.map { $0 + "cap" }) { q in for i in q.texts.indices where q.texts[i].caption { f(&q.texts[i].style) } } } else { editText(key) { f(&$0.style) } }
+    }
+    func setText(_ s: String) {
+        editText("texto") { x in
+            x.text = s
+            guard x.caption, !x.words.isEmpty else { return }
+            let w = s.split(whereSeparator: \.isWhitespace).map(String.init)
+            if w.count == x.words.count { for i in w.indices { x.words[i].s = w[i] } } else if !w.isEmpty {
+                let d = x.dur / Double(w.count); x.words = w.enumerated().map { WordT(s: $1, t: Double($0) * d, d: d) }
+            } else { x.words = [] }
+        }
+    }
+    func editAudio(_ key: String? = nil, _ f: (inout AudioItem) -> Void) {
+        guard case .audio(let i)? = sel else { return }
+        edit(key.map { $0 + i }) { q in if let k = q.audios.firstIndex(where: { $0.id == i }) { f(&q.audios[k]) } }
+    }
+    func editLayer(_ key: String? = nil, _ f: (inout LayerFX) -> Void) {
+        guard case .layer(let i)? = sel else { return }
+        edit(key.map { $0 + i }) { q in if let k = q.layers.firstIndex(where: { $0.id == i }) { f(&q.layers[k]) } }
+    }
+
+    // MARK: Posición y fotogramas clave
+    var xf: Xform? {
+        if let c = clip { return c.kfs.isEmpty ? c.xf : kfValue(c.kfs, base: c.xf, at: localT) }
+        if let x = text { return x.kfs.isEmpty ? x.xf : kfValue(x.kfs, base: x.xf, at: localT) }
+        return nil
+    }
+    private func put(_ k: inout [Keyframe], _ t: Double, _ v: Xform, _ vol: Double) {
+        if let i = k.firstIndex(where: { abs($0.t - t) < 0.04 }) { k[i].v = v; k[i].volume = vol } else { k.append(Keyframe(t: t, v: v, volume: vol)); k.sort { $0.t < $1.t } }
+    }
+    func setXf(_ v: Xform, key: String = "xf") {
+        let t = localT
+        if clip != nil { editClip(key) { c in if c.kfs.isEmpty { c.xf = v } else { self.put(&c.kfs, t, v, kfVolume(c.kfs, base: c.volume, at: t)) } } }
+        else if let x = text, x.caption, x.kfs.isEmpty { edit(key + "cap") { q in for i in q.texts.indices where q.texts[i].caption && q.texts[i].kfs.isEmpty { q.texts[i].xf = v } } }
+        else if text != nil { editText(key) { c in if c.kfs.isEmpty { c.xf = v } else { self.put(&c.kfs, t, v, 1) } } }
+    }
+    func setVolume(_ v: Double) {
+        let t = localT
+        if clip != nil { editClip("vol") { c in if c.kfs.isEmpty { c.volume = v } else { let x = kfValue(c.kfs, base: c.xf, at: t); self.put(&c.kfs, t, x, v) } } } else { editAudio("vol") { $0.volume = v } }
+    }
+    var volumeNow: Double { if let c = clip { return kfVolume(c.kfs, base: c.volume, at: localT) }; return audio?.volume ?? 1 }
+    var kfs: [Keyframe] { clip?.kfs ?? text?.kfs ?? [] }
+    var kfHere: Int? { let t = localT; return kfs.firstIndex { abs($0.t - t) < 0.04 } }
+    var canKf: Bool { (sel?.isClip ?? false) || text != nil }
+    func toggleKf() {
+        guard canKf, let v = xf else { return }
+        let t = localT, h = kfHere; haptic.selectionChanged()
+        if clip != nil { editClip { c in
+            if let h { c.kfs.remove(at: h); if c.kfs.isEmpty { c.xf = v } } else { self.put(&c.kfs, t, v, c.kfs.isEmpty ? c.volume : kfVolume(c.kfs, base: c.volume, at: t)) } }
+        } else { editText { c in if let h { c.kfs.remove(at: h); if c.kfs.isEmpty { c.xf = v } } else { self.put(&c.kfs, t, v, 1) } } }
+    }
+
+    // MARK: Pistas
+    static func freeLane(_ used: [(Int, Double, Double)], _ s: Double, _ d: Double) -> Int {
+        var l = 0
+        while used.contains(where: { $0.0 == l && s < $0.1 + $0.2 - 1e-3 && s + d > $0.1 + 1e-3 }) { l += 1 }
+        return l
+    }
+    /// Evita que dos cosas de la misma pista se pisen y quita pistas vacías
+    static func fixLanes(_ q: inout Project) {
+        func go<X>(_ a: inout [X], _ g: (X) -> (Int, Double, Double), _ s: (inout X, Int) -> Void) {
+            let order = a.indices.sorted { g(a[$0]).0 != g(a[$1]).0 ? g(a[$0]).0 < g(a[$1]).0 : g(a[$0]).1 < g(a[$1]).1 }
+            var put: [(Int, Double, Double)] = []
+            for i in order {
+                let x = g(a[i]); var l = max(0, x.0)
+                while put.contains(where: { $0.0 == l && x.1 < $0.1 + $0.2 - 1e-3 && x.1 + x.2 > $0.1 + 1e-3 }) { l += 1 }
+                put.append((l, x.1, x.2)); s(&a[i], l)
+            }
+            let used = Array(Set(put.map(\.0))).sorted()
+            for i in a.indices { s(&a[i], used.firstIndex(of: g(a[i]).0) ?? 0) }
+        }
+        go(&q.overlays, { ($0.lane, $0.start, $0.dur) }, { $0.lane = $1 })
+        go(&q.texts, { ($0.lane, $0.start, $0.dur) }, { $0.lane = $1 })
+        go(&q.audios, { ($0.lane, $0.start, $0.dur) }, { $0.lane = $1 })
+        go(&q.layers, { ($0.lane, $0.start, $0.dur) }, { $0.lane = $1 })
+    }
+
+    // MARK: Añadir
+    func run(_ text: String, _ f: @escaping (@escaping (Double) -> Void) async throws -> Void) {
+        player.pause(); busy = (text, 0)
+        job?.cancel()
+        job = Task {
+            do { try await f { k in Task { @MainActor in if self.busy != nil { self.busy?.k = k } } } }
+            catch is CancellationError {} catch { toast = error.localizedDescription }
+            busy = nil
+        }
+    }
+    func clipFrom(_ m: MediaRef) -> Clip { var c = Clip(media: m); c.srcDur = m.kind == .photo ? 3 : m.duration; return c }
+
+    func addMain(_ refs: [MediaRef], at i: Int? = nil) {
+        let c = refs.filter { $0.kind != .audio }.map(clipFrom)
+        guard !c.isEmpty else { return }
+        var at = i ?? p.main.count
+        if i == nil, !p.main.isEmpty {   // en el corte más cercano al cursor
+            let s = p.mainStarts(); at = p.main.count
+            for k in p.main.indices where time < s[k] + p.main[k].dur / 2 { at = k; break }
+            if time >= p.mainDuration - 0.1 { at = p.main.count }
+        }
+        let first = p.main.isEmpty
+        edit { q in
+            if first, let m = c.first, q.overlays.isEmpty, q.texts.isEmpty { if m.aspect > 1.2 { q.canvas.ratio = "16:9" } }
+            q.main.insert(contentsOf: c, at: min(at, q.main.count))
+        }
+        sel = nil
+    }
+    func addOverlay(_ refs: [MediaRef], scale: Double = 0.6, sticker: Bool = false) {
+        var last: String?
+        edit { q in
+            for m in refs where m.kind != .audio {
+                var c = clipFrom(m); c.start = min(time, max(0, p.duration - 0.1)); c.xf.scale = scale; c.sticker = sticker
+                if !q.main.isEmpty { c.srcDur = min(c.srcDur, max(0.5, max(q.mainDuration - c.start, 1))) }
+                c.lane = Self.freeLane(q.overlays.map { ($0.lane, $0.start, $0.dur) }, c.start, c.dur)
+                q.overlays.append(c); last = c.id
+            }
+        }
+        if let last { sel = .overlay(last) }
+    }
+    func importURLs(_ urls: [URL], overlay: Bool, replace: Bool = false) {
+        run("Importando…") { [self] pr in
+            var r: [MediaRef] = []
+            for (i, u) in urls.enumerated() { r.append(try await Media.add(u, to: dir)); pr(Double(i + 1) / Double(urls.count)); if u.path.hasPrefix(FileManager.default.temporaryDirectory.path) { try? FileManager.default.removeItem(at: u) } }
+            try Task.checkCancellation()
+            if replace, let m = r.first, let c = clip { let d = c.dur
+                editClip { c in
+                    c.media = m; c.srcStart = 0; c.reversedFrom = nil; c.cut = nil; c.audioFile = nil; c.voiceFX = nil; c.enhance = false; c.curve = nil
+                    c.srcDur = m.kind == .photo ? d : min(m.duration, d * c.speed)
+                }
+            } else if overlay { addOverlay(r) } else { addMain(r) }
+        }
+    }
+    func addAudio(file: String, name: String, kind: String, dur: Double, at t: Double? = nil) {
+        var a = AudioItem(file: file, name: name); a.kind = kind; a.start = t ?? min(time, max(0, p.duration - 0.05)); a.fileDur = dur; a.srcDur = dur
+        if kind == "musica", !p.main.isEmpty { a.srcDur = min(dur, max(0.5, p.duration - a.start)) }
+        edit { q in a.lane = Self.freeLane(q.audios.map { ($0.lane, $0.start, $0.dur) }, a.start, a.dur); q.audios.append(a) }
+        sel = .audio(a.id)
+    }
+    func importAudio(_ u: URL) {
+        run("Añadiendo audio…") { [self] _ in
+            let ok = u.startAccessingSecurityScopedResource(); defer { if ok { u.stopAccessingSecurityScopedResource() } }
+            let i = try await Media.info(u)
+            if i.kind == .video { let r = try await Media.extractAudio(u, dir: dir); addAudio(file: r.0, name: u.deletingPathExtension().lastPathComponent, kind: "musica", dur: r.1) }
+            else {
+                let n = "aud-" + newID() + "." + u.pathExtension.lowercased(); try FileManager.default.copyItem(at: u, to: dir.appendingPathComponent(n))
+                addAudio(file: n, name: u.deletingPathExtension().lastPathComponent, kind: "musica", dur: i.duration)
+            }
+        }
+    }
+    func addSFX(_ id: String, _ name: String) {
+        guard let u = Bundle.main.url(forResource: "sfx_" + id, withExtension: "m4a") else { return }
+        run("Añadiendo…") { [self] _ in
+            let n = "sfx_\(id).m4a", to = dir.appendingPathComponent(n)
+            if !FileManager.default.fileExists(atPath: to.path) { try FileManager.default.copyItem(at: u, to: to) }
+            addAudio(file: n, name: name, kind: "efecto", dur: try await Media.info(to).duration)
+        }
+    }
+    func addText(_ s: TextStyle = TextStyle(), text: String = "Tu texto") {
+        var x = TextItem(); x.text = text; x.style = s; x.start = min(time, max(0, p.duration - 0.1))
+        edit { q in x.lane = Self.freeLane(q.texts.map { ($0.lane, $0.start, $0.dur) }, x.start, x.dur); q.texts.append(x) }
+        sel = .text(x.id); newTextFocus = true; panel = .textEdit
+    }
+    func addLayer(_ l: LayerFX) {
+        var l = l; l.start = min(time, max(0, p.duration - 0.2)); l.dur = max(0.3, min(3, p.duration - l.start))
+        edit { q in l.lane = Self.freeLane(q.layers.map { ($0.lane, $0.start, $0.dur) }, l.start, l.dur); q.layers.append(l) }
+        let keep = panel; sel = .layer(l.id); panel = keep
+    }
+
+    // MARK: Herramientas de clip
+    func cutClip(_ c: Clip, at t: Double) -> (Clip, Clip)? {
+        guard t > 0.05, t < c.dur - 0.05 else { return nil }
+        var a = c, b = c; b.id = newID()
+        if c.media.kind == .photo { a.srcDur = t; b.srcDur = c.srcDur - t } else {
+            let s = SpeedMap.source(c, t), k = (s - c.srcStart) / c.srcDur
+            a.srcDur = s - c.srcStart; b.srcStart = s; b.srcDur = c.srcStart + c.srcDur - s
+            if let cv = c.curve {
+                let v = SpeedMap.value(cv, k)
+                a.curve = cv.filter { $0.x < k - 0.02 }.map { SpeedPoint(x: $0.x / k, v: $0.v) } + [SpeedPoint(x: 1, v: v)]
+                b.curve = [SpeedPoint(x: 0, v: v)] + cv.filter { $0.x > k + 0.02 }.map { SpeedPoint(x: ($0.x - k) / (1 - k), v: $0.v) }
+            }
+        }
+        if !c.kfs.isEmpty {
+            let m = Keyframe(t: t, v: kfValue(c.kfs, base: c.xf, at: t), volume: kfVolume(c.kfs, base: c.volume, at: t))
+            a.kfs = c.kfs.filter { $0.t < t - 0.02 } + [m]
+            var m0 = m; m0.t = 0; b.kfs = [m0] + c.kfs.filter { $0.t > t + 0.02 }.map { var k = $0; k.t -= t; return k }
+        }
+        a.trans = nil; a.animOut = nil; a.fadeOut = 0; b.animIn = nil; b.fadeIn = 0; b.start = c.start + t
+        return (a, b)
+    }
+    func split() {
+        haptic.selectionChanged()
+        let t = time
+        var target = sel
+        if target == nil || { if case .trans? = target { return true }; return false }() {
+            let s = p.mainStarts(); if let i = p.main.indices.last(where: { s[$0] < t }) { target = .main(p.main[i].id) }
+        }
+        guard let target, let r = range(target), t > r.0 + 0.05, t < r.0 + r.1 - 0.05 else { toast = "Coloca la línea sobre el clip"; return }
+        let l = t - r.0
+        edit { q in
+            switch target {
+            case .main(let i): if let k = q.main.firstIndex(where: { $0.id == i }), let (a, b) = cutClip(q.main[k], at: l) { q.main.replaceSubrange(k...k, with: [a, b]) }
+            case .overlay(let i): if let k = q.overlays.firstIndex(where: { $0.id == i }), let (a, b) = cutClip(q.overlays[k], at: l) { q.overlays.replaceSubrange(k...k, with: [a, b]) }
+            case .text(let i): if let k = q.texts.firstIndex(where: { $0.id == i }) {
+                var a = q.texts[k], b = a; b.id = newID(); b.start = t; b.dur = a.dur - l; a.dur = l; a.animOut = nil; b.animIn = nil
+                b.kfs = b.kfs.filter { $0.t >= l }.map { var k = $0; k.t -= l; return k }
+                if a.caption, !a.words.isEmpty { b.words = a.words.filter { $0.t >= l }.map { WordT(s: $0.s, t: $0.t - l, d: $0.d) }; a.words = a.words.filter { $0.t < l }; if !a.words.isEmpty && !b.words.isEmpty { a.text = a.words.map(\.s).joined(separator: " "); b.text = b.words.map(\.s).joined(separator: " ") } }
+                q.texts.replaceSubrange(k...k, with: [a, b]) }
+            case .audio(let i): if let k = q.audios.firstIndex(where: { $0.id == i }) {
+                var a = q.audios[k], b = a; b.id = newID(); b.start = t; b.srcStart = a.srcStart + l * a.speed; b.srcDur = a.srcDur - l * a.speed; a.srcDur = l * a.speed; a.fadeOut = 0; b.fadeIn = 0
+                q.audios.replaceSubrange(k...k, with: [a, b]) }
+            case .layer(let i): if let k = q.layers.firstIndex(where: { $0.id == i }) { var a = q.layers[k], b = a; b.id = newID(); b.start = t; b.dur = a.dur - l; a.dur = l; q.layers.replaceSubrange(k...k, with: [a, b]) }
+            case .trans: break
+            }
+        }
+    }
+    func delete() {
+        guard let s = sel else { return }
+        haptic.selectionChanged()
+        edit { q in
+            switch s {
+            case .main(let i): q.main.removeAll { $0.id == i }
+            case .overlay(let i): q.overlays.removeAll { $0.id == i }
+            case .text(let i): q.texts.removeAll { $0.id == i }
+            case .audio(let i): q.audios.removeAll { $0.id == i }
+            case .layer(let i): q.layers.removeAll { $0.id == i }
+            case .trans(let i): if let k = q.main.firstIndex(where: { $0.id == i }) { q.main[k].trans = nil }
+            }
+            Self.fixLanes(&q)
+        }
+        sel = nil
+    }
+    func duplicate() {
+        guard let s = sel else { return }
+        var n: Sel?
+        edit { q in
+            switch s {
+            case .main(let i): if let k = q.main.firstIndex(where: { $0.id == i }) { var c = q.main[k]; c.id = newID(); q.main.insert(c, at: k + 1); n = .main(c.id) }
+            case .overlay(let i): if let k = q.overlays.firstIndex(where: { $0.id == i }) { var c = q.overlays[k]; c.id = newID(); c.lane = Self.freeLane(q.overlays.map { ($0.lane, $0.start, $0.dur) }, c.start, c.dur); if c.kfs.isEmpty { c.xf.x += 0.05; c.xf.y += 0.04 }; q.overlays.append(c); n = .overlay(c.id) }
+            case .text(let i): if let k = q.texts.firstIndex(where: { $0.id == i }) { var c = q.texts[k]; c.id = newID(); c.lane = Self.freeLane(q.texts.map { ($0.lane, $0.start, $0.dur) }, c.start, c.dur); if c.kfs.isEmpty { c.xf.y += 0.06 }; q.texts.append(c); n = .text(c.id) }
+            case .audio(let i): if let k = q.audios.firstIndex(where: { $0.id == i }) { var c = q.audios[k]; c.id = newID(); c.start += c.dur; c.lane = Self.freeLane(q.audios.map { ($0.lane, $0.start, $0.dur) }, c.start, c.dur); q.audios.append(c); n = .audio(c.id) }
+            case .layer(let i): if let k = q.layers.firstIndex(where: { $0.id == i }) { var c = q.layers[k]; c.id = newID(); c.start += c.dur; c.lane = Self.freeLane(q.layers.map { ($0.lane, $0.start, $0.dur) }, c.start, c.dur); q.layers.append(c); n = .layer(c.id) }
+            case .trans: break
+            }
+        }
+        if let n { sel = n }
+    }
+    /// Pasa un clip de la pista principal a capa, o al revés
+    func swapTrack() {
+        guard let c = clip, let r = selRange else { return }
+        var c2 = c, n: Sel?
+        edit { q in
+            if case .main = sel! {
+                q.main.removeAll { $0.id == c.id }; c2.start = r.0; c2.trans = nil; c2.lane = Self.freeLane(q.overlays.map { ($0.lane, $0.start, $0.dur) }, c2.start, c2.dur); q.overlays.append(c2); n = .overlay(c.id)
+            } else {
+                q.overlays.removeAll { $0.id == c.id }; c2.start = 0; c2.lane = 0
+                let s = q.mainStarts(); let at = q.main.indices.first { r.0 < s[$0] + q.main[$0].dur / 2 } ?? q.main.count
+                q.main.insert(c2, at: at); n = .main(c.id); Self.fixLanes(&q)
+            }
+        }
+        if let n { sel = n }
+    }
+    func freeze() {
+        guard let c = clip, c.media.kind == .video, let s = sel else { return }
+        let l = localT, src = SpeedMap.source(c, l), u = dir.appendingPathComponent(c.media.file)
+        run("Congelando…") { [self] _ in
+            guard let i = await Media.still(u, min(src, c.media.duration - 0.03)) else { throw Fail("No se pudo sacar el fotograma") }
+            let m = try Media.save(i, to: dir, png: false)
+            var f = c; f.id = newID(); f.media = m; f.srcStart = 0; f.srcDur = 2; f.speed = 1; f.curve = nil; f.cut = nil; f.kfs = []; f.xf = kfValue(c.kfs, base: c.xf, at: l); f.trans = nil; f.animIn = nil; f.animOut = nil; f.reversedFrom = nil; f.audioFile = nil
+            edit { q in
+                switch s {
+                case .main(let i): if let k = q.main.firstIndex(where: { $0.id == i }) { if let (a, b) = cutClip(q.main[k], at: l) { q.main.replaceSubrange(k...k, with: [a, f, b]) } else { q.main.insert(f, at: l < 0.1 ? k : k + 1) } }
+                case .overlay(let i): if let k = q.overlays.firstIndex(where: { $0.id == i }) { if let (a, b) = cutClip(q.overlays[k], at: l) { var b2 = b; f.start = c.start + l; b2.start += f.dur; q.overlays.replaceSubrange(k...k, with: [a, f, b2]) } }
+                default: break
+                }
+                Self.fixLanes(&q)
+            }
+        }
+    }
+    func reverse() {
+        guard let c = clip, c.media.kind == .video else { return }
+        if let o = c.reversedFrom { editClip { $0.media = o.media; $0.srcStart = o.srcStart; $0.srcDur = o.srcDur; $0.reversedFrom = nil; $0.cut = nil; $0.audioFile = nil }; return }
+        run("Invirtiendo…") { [self] pr in
+            let m = try await Media.reverse(c, dir: dir, progress: pr)
+            editClip { $0.reversedFrom = OriginalMedia(media: c.media, srcStart: c.srcStart, srcDur: c.srcDur); $0.media = m; $0.srcStart = 0; $0.srcDur = m.duration; $0.cut = nil; $0.audioFile = nil }
+        }
+    }
+    func cutout(_ mode: String, point: CGPoint? = nil) {
+        guard let c = clip else { return }
+        let id = sel
+        run(mode == "persona" ? "Recortando a la persona…" : "Recortando el sujeto…") { [self] pr in
+            if c.media.kind == .photo {
+                let m = try Media.cutPhoto(dir.appendingPathComponent((c.reversedFrom?.media ?? c.media).file), dir: dir, mode: mode)
+                if sel == id { editClip { $0.reversedFrom = $0.reversedFrom ?? OriginalMedia(media: c.media, srcStart: 0, srcDur: c.srcDur); $0.media = m } }
+            } else {
+                let (f, from) = try await Media.matte(c, dir: dir, mode: mode, point: point, progress: pr)
+                if sel == id { editClip { var k = $0.cut ?? CutUse(); k.mode = mode; k.matte = f; k.from = from; $0.cut = k } }
+            }
+        }
+    }
+    func removeCutout() {
+        editClip { c in c.cut = nil; if c.media.kind == .photo, let o = c.reversedFrom { c.media = o.media; c.reversedFrom = nil } }
+    }
+    func treatVoice(_ voice: String?, _ enh: Bool) {
+        if let c = clip {
+            if voice == nil && !enh { editClip { $0.voiceFX = nil; $0.enhance = false; $0.audioFile = nil }; return }
+            run(enh && voice == nil ? "Limpiando la voz…" : "Aplicando la voz…") { [self] _ in
+                let f = try await Task.detached { [dir] in try await Media.treat(dir.appendingPathComponent(c.media.file), dir: dir, voice: voice, enhance: enh) }.value
+                editClip { $0.voiceFX = voice; $0.enhance = enh; $0.audioFile = f }
+            }
+        } else if let a = audio {
+            if voice == nil && !enh { editAudio { $0.voiceFX = nil; $0.enhance = false; $0.audioFile = nil }; return }
+            run(enh && voice == nil ? "Limpiando la voz…" : "Aplicando la voz…") { [self] _ in
+                let f = try await Task.detached { [dir] in try await Media.treat(dir.appendingPathComponent(a.file), dir: dir, voice: voice, enhance: enh) }.value
+                editAudio { $0.voiceFX = voice; $0.enhance = enh; $0.audioFile = f }
+            }
+        }
+    }
+    func extractAudio() {
+        guard let c = clip, let r = selRange else { return }
+        run("Separando el sonido…") { [self] _ in
+            let q = try await Media.extractAudio(dir.appendingPathComponent(c.audioFile ?? c.media.file), dir: dir)
+            var a = AudioItem(file: q.0, name: "Sonido del clip"); a.kind = "voz"; a.start = r.0; a.srcStart = c.srcStart; a.srcDur = min(c.srcDur, q.1 - c.srcStart); a.fileDur = q.1; a.speed = c.curve == nil ? c.speed : 1; a.volume = c.volume
+            editClip { $0.volume = 0; for i in $0.kfs.indices { $0.kfs[i].volume = 0 } }
+            edit { p in a.lane = Self.freeLane(p.audios.map { ($0.lane, $0.start, $0.dur) }, a.start, a.dur); p.audios.append(a) }
+            sel = .audio(a.id)
+        }
+    }
+    func cutSilences() {
+        guard let i = mainIndex else { toast = "Funciona con los clips de la pista principal"; return }
+        let c = p.main[i]
+        guard c.media.kind == .video, c.media.hasAudio, c.curve == nil else { toast = "Este clip no tiene sonido"; return }
+        run("Buscando silencios…") { [self] _ in
+            let r = await Media.speech(dir.appendingPathComponent(c.audioFile ?? c.media.file), from: c.srcStart, dur: c.srcDur)
+            guard !r.isEmpty, r.count > 1 || r[0].1 - r[0].0 < c.srcDur - 0.4 else { throw Fail("No hay silencios que quitar") }
+            let parts = r.map { a in var n = c; n.id = newID(); n.srcStart = a.0; n.srcDur = a.1 - a.0; n.trans = nil; n.kfs = []; return n }
+            let saved = c.srcDur - parts.reduce(0) { $0 + $1.srcDur }
+            edit { q in if let k = q.main.firstIndex(where: { $0.id == c.id }) { q.main.replaceSubrange(k...k, with: parts) } }
+            sel = nil; toast = String(format: "Quitados %.1f s de silencio en %d cortes", saved, max(1, parts.count - 1))
+        }
+    }
+    func findBeats(_ fine: Bool) {
+        guard let a = audio else { return }
+        run("Buscando el ritmo…") { [self] _ in
+            let u = dir.appendingPathComponent(a.file); let b = await Task.detached { await Media.beats(u, fine: fine) }.value
+            guard !b.isEmpty else { throw Fail("No se encuentra un ritmo claro") }
+            editAudio { $0.beats = b }
+        }
+    }
+    func beatTimes(_ a: AudioItem) -> [Double] { a.beats.filter { $0 >= a.srcStart && $0 <= a.srcStart + a.srcDur }.map { a.start + ($0 - a.srcStart) / a.speed } }
+    /// Ajusta la duración de los clips principales para que cada corte caiga en un golpe de la música
+    func cutToBeat() {
+        guard let a = audio, a.beats.count > 1 else { toast = "Primero busca el ritmo"; return }
+        let b = beatTimes(a)
+        edit { q in
+            var t = 0.0, k = 0
+            for i in q.main.indices {
+                q.main[i].trans = nil
+                while k < b.count, b[k] < t + 0.3 { k += 1 }
+                guard k < b.count else { break }
+                let want = b[k] - t
+                if q.main[i].media.kind == .photo { q.main[i].srcDur = want } else if q.main[i].curve == nil {
+                    let m = q.main[i].media.duration - q.main[i].srcStart
+                    q.main[i].srcDur = min(m, want * q.main[i].speed)
+                }
+                t += q.main[i].dur
+            }
+        }
+        toast = "Cortes al ritmo"
+    }
+    func makeCaptions(_ locale: String, _ chars: Int, _ style: TextStyle) {
+        run("Escuchando…") { [self] _ in
+            let w = try await Media.transcribe(p, dir: dir, locale: locale) { s in Task { @MainActor in self.busy?.text = s } }
+            let c = Media.captions(w, maxChars: chars, style: style)
+            edit { q in
+                q.texts.removeAll { $0.caption }
+                for i in q.texts.indices { q.texts[i].lane += 1 }
+                q.texts += c; Self.fixLanes(&q)
+            }
+            panel = nil; if let f = c.first { sel = .text(f.id); panel = .captionStyle }
+        }
+    }
+    func speak(_ s: String, _ voice: String, _ rate: Float, _ pitch: Float) {
+        run("Creando la voz…") { [self] _ in let r = try await Media.speak(s, voice: voice, rate: rate, pitch: pitch, dir: dir); addAudio(file: r.0, name: String(s.prefix(24)), kind: "voz", dur: r.1, at: text?.start) }
+    }
+    func addSticker(_ e: String) { if let m = try? Media.emoji(e, dir: dir) { addOverlay([m], scale: 0.3, sticker: true) } }
+
+    /// Color del vídeo bajo el dedo, sin el croma puesto
+    func pick(_ u: CGPoint) {
+        guard let c = clip else { return }
+        var q = p; let id = c.id
+        for i in q.main.indices where q.main[i].id == id { q.main[i].chroma = nil; q.main[i].filter = nil; q.main[i].adjust = [:] }
+        for i in q.overlays.indices where q.overlays[i].id == id { q.overlays[i].chroma = nil; q.overlays[i].filter = nil; q.overlays[i].adjust = [:] }
+        guard let plan = player.built?.box.plan.with(q) else { return }
+        let (src, _) = PreviewHub.shared.get()
+        let img = Renderer.shared.frame(plan, at: time) { src[$0] }
+        let r = CGRect(x: u.x * plan.size.width - 4, y: (1 - u.y) * plan.size.height - 4, width: 9, height: 9).integral
+        var px = [UInt8](repeating: 0, count: Int(r.width * r.height) * 4)
+        Renderer.shared.ctx.render(img, toBitmap: &px, rowBytes: Int(r.width) * 4, bounds: r, format: .RGBA8, colorSpace: nil)
+        var s = [0.0, 0.0, 0.0]; let n = px.count / 4
+        for i in 0..<n { for k in 0..<3 { s[k] += Double(px[i * 4 + k]) } }
+        let col = RGBA(s[0] / Double(n) / 255, s[1] / Double(n) / 255, s[2] / Double(n) / 255)
+        editClip("croma") { var k = $0.chroma ?? ChromaUse(); k.color = col; $0.chroma = k }
+        picking = false; haptic.selectionChanged()
+    }
+    /// Marco del elemento en el lienzo: centro (fracción), tamaño (fracción) y giro
+    func frame(_ s: Sel, at t: Double? = nil) -> (CGPoint, CGSize, Double)? {
+        let W = 1000.0, H = W / p.canvas.aspect
+        guard let r = range(s) else { return nil }
+        let l = min(r.1, max(0, (t ?? time) - r.0))
+        switch s {
+        case .main(let i), .overlay(let i):
+            guard let c = (p.main + p.overlays).first(where: { $0.id == i }) else { return nil }
+            let v = c.kfs.isEmpty ? c.xf : kfValue(c.kfs, base: c.xf, at: l), a = c.aspect, ca = p.canvas.aspect
+            var w = 1.0, h = 1.0
+            if (a > ca) != c.fill { h = ca / a } else { w = a / ca }
+            return (CGPoint(x: 0.5 + v.x, y: 0.5 + v.y), CGSize(width: w * v.scale, height: h * v.scale), v.rot)
+        case .text(let i):
+            guard let x = p.texts.first(where: { $0.id == i }) else { return nil }
+            let v = x.kfs.isEmpty ? x.xf : kfValue(x.kfs, base: x.xf, at: l), z = TextRender.shared.size(x, canvas: CGSize(width: W, height: H))
+            return (CGPoint(x: 0.5 + v.x, y: 0.5 + v.y), CGSize(width: z.width / W * v.scale, height: z.height / H * v.scale), v.rot)
+        default: return nil
+        }
+    }
+    func hit(_ u: CGPoint) -> Sel? {
+        let t = time, ca = p.canvas.aspect
+        func inside(_ s: Sel) -> Bool {
+            guard let r = range(s), t >= r.0 - 1e-3, t <= r.0 + r.1 + 1e-3, let f = frame(s) else { return false }
+            let dx = (u.x - f.0.x) * ca, dy = u.y - f.0.y, a = -f.2 * .pi / 180
+            let x = dx * cos(a) - dy * sin(a), y = dx * sin(a) + dy * cos(a)
+            return abs(x) <= f.1.width * ca / 2 + 0.01 && abs(y) <= f.1.height / 2 + 0.01
+        }
+        for x in p.texts.sorted(by: { $0.lane > $1.lane }) where !(x.caption && p.hideCaptions) && inside(.text(x.id)) { return .text(x.id) }
+        for c in p.overlays.sorted(by: { $0.lane > $1.lane }) where inside(.overlay(c.id)) { return .overlay(c.id) }
+        for c in p.main where inside(.main(c.id)) { return .main(c.id) }
+        return nil
+    }
+}

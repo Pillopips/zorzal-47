@@ -1,0 +1,293 @@
+import AVFoundation
+import CoreImage
+import CoreImage.CIFilterBuiltins
+import UIKit
+
+/// Todo lo que hace falta para pintar un instante del proyecto. Inmutable: se cambia entero en cada edición.
+final class RenderPlan {
+    let project: Project
+    let size: CGSize
+    let dir: URL
+    let final: Bool
+    let starts: [Double]
+    let duration: Double
+    var tracks: [String: CMPersistentTrackID] = [:]     // id del clip → pista de vídeo
+    var mattes: [String: CMPersistentTrackID] = [:]     // id del clip → pista de la silueta
+    init(project: Project, size: CGSize, dir: URL, final: Bool) {
+        self.project = project; self.size = size; self.dir = dir; self.final = final
+        starts = project.mainStarts(); duration = project.duration
+    }
+    func with(_ p: Project) -> RenderPlan {
+        let r = RenderPlan(project: p, size: size, dir: dir, final: final)
+        r.tracks = tracks; r.mattes = mattes
+        return r
+    }
+}
+
+final class Renderer {
+    static let shared = Renderer()
+    let device = MTLCreateSystemDefaultDevice()!
+    let ctx: CIContext
+    private var kernels: [String: CIKernel] = [:]
+    private let lock = NSLock()
+    private let photos = NSCache<NSString, CIImage>()
+    private var luts: [String: Data] = [:]
+
+    init() {
+        // Sin gestión de color: los valores llegan y salen tal cual, igual que harán WebGL y Android.
+        ctx = CIContext(mtlDevice: device, options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull(), .cacheIntermediates: false, .name: "pips"])
+        photos.countLimit = 24
+        if let url = Bundle.main.url(forResource: "default", withExtension: "metallib"), let data = try? Data(contentsOf: url) {
+            let names = Catalog.fx.map { "fx_" + $0.id } + Catalog.trans.map { "tr_" + $0.id } + ["ajuste", "croma", "mascara", "silueta", "contorno"]
+            for n in names {
+                do { kernels[n] = try CIKernel(functionName: n, fromMetalLibraryData: data) } catch { print("KERNEL-FALLA \(n): \(error)") }
+            }
+        } else { print("KERNEL-FALLA: no hay metallib") }
+    }
+    var kernelCount: Int { kernels.count }
+
+    private func run(_ n: String, _ e: CGRect, _ args: [Any]) -> CIImage? {
+        kernels[n]?.apply(extent: e, roiCallback: { _, _ in e }, arguments: args)
+    }
+
+    // MARK: Fotograma completo
+    func frame(_ plan: RenderPlan, at t: Double, source: (CMPersistentTrackID) -> CVPixelBuffer?) -> CIImage {
+        let p = plan.project, R = CGRect(origin: .zero, size: plan.size)
+        var active: [Int] = []
+        for i in p.main.indices {
+            let s = plan.starts[i], e = s + p.main[i].dur
+            if t >= s - 1e-4 && t < e - 1e-4 { active.append(i) }
+        }
+        if active.isEmpty, let l = p.main.indices.last, t >= plan.starts[l] + p.main[l].dur - 1e-3, p.overlays.allSatisfy({ $0.start + $0.dur <= plan.starts[l] + p.main[l].dur + 1e-3 }) { active = [l] }
+
+        func scene(_ i: Int) -> CIImage {
+            let c = p.main[i]
+            var bg = CIImage(color: ci(p.canvas.color)).cropped(to: R)
+            let img = clipSource(c, plan, source)
+            let lt = min(max(0, t - plan.starts[i]), c.dur)
+            if p.canvas.bg == "borroso", let img {
+                let f = max(R.width / img.extent.width, R.height / img.extent.height) * 0.25
+                let small = img.transformed(by: .init(scaleX: f, y: f))
+                let q = small.transformed(by: .init(translationX: R.width * 0.125 - small.extent.midX, y: R.height * 0.125 - small.extent.midY))
+                let b = blurred(q, 4 + 26 * p.canvas.blur * R.width / 1080)
+                bg = b.transformed(by: .init(scaleX: 4, y: 4)).cropped(to: R)
+            }
+            guard let img, let l = layer(c, img, lt, plan, source) else { return bg }
+            return blend(l, over: bg, c.blend, R)
+        }
+        var out: CIImage
+        if active.count >= 2, let tr = p.main[active[0]].trans {
+            let i = active[0], d = max(0.01, p.transDur(i))
+            let k = min(1, max(0, (t - plan.starts[i + 1]) / d))
+            let a = scene(i), b = scene(i + 1)
+            out = run("tr_" + tr.id, R, [a.clampedToExtent().cropped(to: R), b.clampedToExtent().cropped(to: R), CIVector(x: R.width, y: R.height), k]) ?? (k < 0.5 ? a : b)
+        } else if let i = active.first { out = scene(i) } else { out = CIImage(color: ci(p.main.isEmpty ? p.canvas.color : .black)).cropped(to: R) }
+
+        for c in p.overlays.sorted(by: { $0.lane < $1.lane }) where t >= c.start - 1e-4 && t < c.start + c.dur - 1e-4 {
+            if let img = clipSource(c, plan, source), let l = layer(c, img, t - c.start, plan, source) { out = blend(l, over: out, c.blend, R) }
+        }
+        for l in p.layers.sorted(by: { $0.lane < $1.lane }) where t >= l.start - 1e-4 && t < l.start + l.dur - 1e-4 {
+            if let f = l.fx { out = effect(out, f, t - l.start) }
+            if let f = l.filter { out = filter(out, f) }
+            if !l.adjust.isEmpty { out = adjust(out, l.adjust, t) }
+        }
+        for x in p.texts.sorted(by: { $0.lane < $1.lane }) where t >= x.start - 1e-4 && t < x.start + x.dur - 1e-4 {
+            if x.caption && p.hideCaptions { continue }
+            if let l = TextRender.shared.layer(x, at: t - x.start, canvas: plan.size) { out = l.composited(over: out) }
+        }
+        return out.cropped(to: R)
+    }
+
+    // MARK: Un clip
+    func clipSource(_ c: Clip, _ plan: RenderPlan, _ source: (CMPersistentTrackID) -> CVPixelBuffer?) -> CIImage? {
+        if c.media.kind == .photo { return photo(plan.dir.appendingPathComponent(c.media.file)) }
+        guard let id = plan.tracks[c.id], let pb = source(id) else { return nil }
+        let img = CIImage(cvPixelBuffer: pb)
+        let o = img.oriented(forExifOrientation: Int32(c.media.orientation))
+        return o.transformed(by: .init(translationX: -o.extent.minX, y: -o.extent.minY))
+    }
+
+    func photo(_ url: URL) -> CIImage? {
+        if let i = photos.object(forKey: url.path as NSString) { return i }
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil), let cg = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return nil }
+        let w = cg.width, h = cg.height
+        guard let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        c.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        guard let out = c.makeImage() else { return nil }
+        let i = CIImage(cgImage: out, options: [.colorSpace: NSNull()])
+        photos.setObject(i, forKey: url.path as NSString)
+        return i
+    }
+
+    /// Devuelve la capa colocada en el lienzo (transparente alrededor)
+    func layer(_ c: Clip, _ src: CIImage, _ t: Double, _ plan: RenderPlan, _ source: (CMPersistentTrackID) -> CVPixelBuffer?) -> CIImage? {
+        let R = plan.size
+        var v = c.kfs.isEmpty ? c.xf : kfValue(c.kfs, base: c.xf, at: t)
+        let pose = Anim.combined(in: c.animIn, out: c.animOut, loop: c.animLoop, t: t, dur: c.dur)
+        v.opacity *= pose.opacity
+        if v.opacity <= 0.001 { return nil }
+        let E = src.extent
+        // Recorte (en fracciones, desde arriba a la izquierda)
+        let cr = CGRect(x: E.width * c.crop.x, y: E.height * (1 - c.crop.y - c.crop.h), width: E.width * c.crop.w, height: E.height * c.crop.h).integral.intersection(E)
+        guard cr.width > 1, cr.height > 1 else { return nil }
+        let fit = c.fill ? max(R.width / cr.width, R.height / cr.height) : min(R.width / cr.width, R.height / cr.height)
+        // Se trabaja al tamaño que se va a ver, sin ampliar por encima del original
+        let pre = min(1, fit * max(0.05, min(4, v.scale)))
+        func prep(_ i: CIImage) -> CIImage {
+            var q = i.cropped(to: cr).transformed(by: .init(translationX: -cr.minX, y: -cr.minY))
+            if pre < 0.999 {
+                q = pre < 0.5 ? q.applyingFilter("CILanczosScaleTransform", parameters: ["inputScale": pre, "inputAspectRatio": 1.0]) : q.clampedToExtent().transformed(by: .init(scaleX: pre, y: pre))
+            }
+            let r = CGRect(x: 0, y: 0, width: max(2, (cr.width * pre).rounded(.down)), height: max(2, (cr.height * pre).rounded(.down)))
+            return q.cropped(to: r)
+        }
+        var img = prep(src)
+        let e = img.extent, sz = CIVector(x: e.width, y: e.height)
+        var strokeImg: CIImage? = nil
+        if let k = c.cut, !k.matte.isEmpty, let mid = plan.mattes[c.id], let mb = source(mid) {
+            var m = CIImage(cvPixelBuffer: mb)
+            m = m.transformed(by: .init(scaleX: E.width / m.extent.width, y: E.height / m.extent.height))
+            let mm = prep(m)
+            if k.stroke != "no" {
+                let kind: Double = k.stroke == "sombra" ? 4 : k.stroke == "neon" ? 3 : k.stroke == "doble" ? 2 : 1
+                let g = kind > 2 ? blurred(mm, e.height * (0.008 + 0.03 * k.strokeW)) : mm
+                strokeImg = run("contorno", e, [mm, g, sz, vec(k.strokeColor), CIVector(x: k.strokeW, y: kind, z: 0, w: 0)])
+            }
+            img = run("silueta", e, [img, mm, sz, k.invert ? 1.0 : 0.0]) ?? img
+        }
+        if let k = c.chroma { img = run("croma", e, [img, sz, vec(k.color), CIVector(x: k.tol, y: k.soft, z: k.spill, w: 0)]) ?? img }
+        if !c.adjust.isEmpty { img = adjust(img, c.adjust, t) }
+        if let f = c.filter { img = filter(img, f) }
+        for f in c.fx { img = effect(img, f, t) }
+        if let s = strokeImg { img = img.composited(over: s) }
+        if let m = c.mask, let type = Catalog.masks.first(where: { $0.0 == m.id })?.3 {
+            img = run("mascara", e, [img, sz, type, CIVector(x: m.x, y: m.y, z: m.w, w: m.h), CIVector(x: m.rot * .pi / 180, y: m.feather, z: m.round, w: m.invert ? 1 : 0)]) ?? img
+        }
+        if pose.blur > 0.01 { img = blurred(img.cropped(to: e), pose.blur * e.width * 0.05, clamp: false) }
+        // Colocación
+        let s = fit * v.scale * pose.scale / pre
+        var m = CGAffineTransform(translationX: -e.midX, y: -e.midY)
+        m = m.concatenating(.init(scaleX: s * pose.sx * (c.flipH ? -1 : 1), y: s * pose.sy * (c.flipV ? -1 : 1)))
+        m = m.concatenating(.init(rotationAngle: -(v.rot + pose.rot) * .pi / 180))
+        m = m.concatenating(.init(translationX: R.width * (0.5 + v.x + pose.dx), y: R.height * (0.5 - v.y - pose.dy)))
+        img = img.transformed(by: m, highQualityDownsample: false)
+        if v.opacity < 0.999 { img = fade(img, v.opacity) }
+        return img
+    }
+
+    /// CIColorMatrix trabaja sin premultiplicar: basta con bajar el alfa
+    func fade(_ i: CIImage, _ k: Double) -> CIImage {
+        i.applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: k)])
+    }
+
+    func blurred(_ i: CIImage, _ r: Double, clamp: Bool = true) -> CIImage {
+        let e = i.extent
+        guard r > 0.3 else { return i }
+        // Radio grande: se desenfoca en pequeño, mucho más rápido e igual a la vista
+        let k = r > 12 ? 0.25 : r > 5 ? 0.5 : 1.0
+        var q = clamp ? i.clampedToExtent() : i
+        if k < 1 { q = q.transformed(by: .init(scaleX: k, y: k)) }
+        q = q.applyingFilter("CIGaussianBlur", parameters: ["inputRadius": r * k])
+        if k < 1 { q = q.transformed(by: .init(scaleX: 1 / k, y: 1 / k)) }
+        return clamp ? q.cropped(to: e) : q.cropped(to: e.insetBy(dx: -r * 3, dy: -r * 3))
+    }
+
+    func effect(_ i: CIImage, _ f: FXUse, _ t: Double) -> CIImage {
+        guard let d = Catalog.fxDef(f.id) else { return i }
+        let e = i.extent
+        let rad: Double = ["desenfoque": 0.035 * f.k + 0.004, "desenfpulso": 0.02, "tilt": 0.014, "boceto": 0.006, "comic": 0.004, "crt": 0.01, "rayos": 0.01][f.id] ?? 0.022
+        let b = d.blur ? blurred(i, Double(max(e.width, e.height)) * rad) : i
+        return run("fx_" + f.id, e, [i, b, CIVector(x: e.width, y: e.height), t * f.speed, f.k]) ?? i
+    }
+
+    func adjust(_ i: CIImage, _ a: [String: Double], _ t: Double) -> CIImage {
+        func g(_ k: String) -> Double { a[k] ?? 0 }
+        let e = i.extent
+        let b = g("claridad") != 0 ? blurred(i, Double(max(e.width, e.height)) * 0.025) : i
+        return run("ajuste", e, [i, b, CIVector(x: e.width, y: e.height), CIVector(x: g("expo"), y: g("contraste") * 0.7, z: g("luces"), w: g("sombras")),
+                                 CIVector(x: g("blancos"), y: g("negros"), z: g("sat"), w: g("viveza")), CIVector(x: g("temp"), y: g("tinte"), z: g("fade"), w: g("vineta")),
+                                 CIVector(x: g("nitidez"), y: g("claridad"), z: g("grano"), w: t)]) ?? i
+    }
+
+    // MARK: Filtros
+    func filter(_ i: CIImage, _ f: FilterUse) -> CIImage {
+        guard let data = lut(f.id) else { return i }
+        let n = Int(pow(Double(data.count / 16), 1 / 3.0).rounded())
+        let o = i.applyingFilter("CIColorCube", parameters: ["inputCubeDimension": n, "inputCubeData": data])
+        if f.k >= 0.995 { return o }
+        return o.applyingFilter("CIDissolveTransition", parameters: ["inputTargetImage": i, "inputTime": 1 - f.k]).cropped(to: i.extent)
+    }
+    static var lutDir: URL { Store.root.appendingPathComponent("LUT", isDirectory: true) }
+
+    func lut(_ id: String) -> Data? {
+        lock.lock(); defer { lock.unlock() }
+        if let d = luts[id] { return d }
+        var d: Data? = nil
+        if id.hasPrefix("lut:") { d = Self.readCube(Self.lutDir.appendingPathComponent(String(id.dropFirst(4)))) }
+        else if let r = Catalog.filters.first(where: { $0.id == id })?.r { d = Self.bake(r) }
+        if let d { luts[id] = d }
+        return d
+    }
+    static func bake(_ r: Catalog.Recipe, n: Int = 25) -> Data {
+        var o = [Float](); o.reserveCapacity(n * n * n * 4)
+        func st(_ a: Double, _ b: Double, _ x: Double) -> Double { let t = min(1, max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
+        for bi in 0..<n { for gi in 0..<n { for ri in 0..<n {
+            var c = [Double(ri), Double(gi), Double(bi)].map { $0 / Double(n - 1) }
+            let mx = c.max()!, mn = c.min()!, ch = mx - mn
+            if ch > 1e-5 {
+                // Peso por familias de color
+                var h = 0.0
+                if mx == c[0] { h = (c[1] - c[2]) / ch } else if mx == c[1] { h = 2 + (c[2] - c[0]) / ch } else { h = 4 + (c[0] - c[1]) / ch }
+                h = h * 60; if h < 0 { h += 360 }
+                func near(_ q: Double, _ w: Double) -> Double { let d = min(abs(h - q), 360 - abs(h - q)); return st(w, 0, d) * min(1, ch * 2) }
+                let sk = near(28, 32) * r.skin, gr = near(110, 60) * r.green, bl = near(220, 60) * r.blue
+                c[0] += sk * 0.05 + gr * 0.09; c[1] += sk * 0.02 - gr * 0.02 + bl * 0.07; c[2] += -sk * 0.04 - gr * 0.05 - bl * 0.05; c[0] -= bl * 0.03
+            }
+            c = c.map { max(0, $0) * pow(2, r.exp * 1.4) }
+            c[0] += r.temp * 0.16; c[2] -= r.temp * 0.16; c[1] -= r.tint * 0.12; c[0] += r.tint * 0.05; c[2] += r.tint * 0.05
+            c = c.map { v in   // contraste en S
+                let x = min(1.2, max(0, v)); let s = x < 1 ? x * x * (3 - 2 * x) : x
+                return r.con >= 0 ? x + (s - x) * r.con * 2.2 : x + (0.5 - x) * (-r.con)
+            }
+            if r.soft > 0 { c = c.map { $0 > 0.7 ? $0 - ($0 - 0.7) * r.soft * 0.35 * min(1, ($0 - 0.7) / 0.3) : $0 } }
+            var l = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
+            let sat = r.bw > 0 ? 0 : r.sat
+            c = c.map { l + ($0 - l) * sat }
+            l = min(1, max(0, l))
+            let ws = pow(1 - l, 1.5), wh = pow(l, 1.5)
+            c[0] += r.sh.0 * ws + r.hi.0 * wh; c[1] += r.sh.1 * ws + r.hi.1 * wh; c[2] += r.sh.2 * ws + r.hi.2 * wh
+            c = c.map { $0 * (1 - r.fade * 0.9) + r.fade * 0.75 }
+            for v in c { o.append(Float(min(1, max(0, v)))) }
+            o.append(1)
+        } } }
+        return o.withUnsafeBufferPointer { Data(buffer: $0) }
+    }
+    static func readCube(_ url: URL) -> Data? {
+        guard let s = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        var n = 0, v: [Float] = []
+        for line in s.split(whereSeparator: \.isNewline) {
+            let p = line.split(whereSeparator: { $0 == " " || $0 == "\t" })
+            guard let f = p.first else { continue }
+            if f == "LUT_3D_SIZE", p.count > 1 { n = Int(p[1]) ?? 0; continue }
+            if p.count == 3, let r = Float(p[0]), let g = Float(p[1]), let b = Float(p[2]) { v += [min(1, max(0, r)), min(1, max(0, g)), min(1, max(0, b)), 1] }
+        }
+        guard n > 1, n <= 64, v.count == n * n * n * 4 else { return nil }
+        return v.withUnsafeBufferPointer { Data(buffer: $0) }
+    }
+
+    func blend(_ a: CIImage, over b: CIImage, _ mode: String, _ R: CGRect) -> CIImage {
+        let name = Catalog.blends.first { $0.0 == mode }?.2 ?? "CISourceOverCompositing"
+        if name == "CISourceOverCompositing" { return a.composited(over: b).cropped(to: R) }
+        return a.cropped(to: R).applyingFilter(name, parameters: ["inputBackgroundImage": b]).cropped(to: R)
+    }
+
+    func transitionPreview(_ id: String, _ a: CIImage, _ b: CIImage, _ p: Double) -> CIImage? {
+        run("tr_" + id, a.extent, [a, b, CIVector(x: a.extent.width, y: a.extent.height), p])
+    }
+
+    func ci(_ c: RGBA) -> CIColor { CIColor(red: c.r, green: c.g, blue: c.b, alpha: c.a) }
+    func vec(_ c: RGBA) -> CIVector { CIVector(x: c.r, y: c.g, z: c.b, w: c.a) }
+
+    func cg(_ i: CIImage) -> CGImage? { ctx.createCGImage(i, from: i.extent, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!) }
+}
