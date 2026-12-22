@@ -39,4 +39,17 @@ pant 08-ajustes SIMCTL_CHILD_SEL=main SIMCTL_CHILD_PANEL=adjust; pant 09-filtros
 pant 10-audio SIMCTL_CHILD_SEL=audio SIMCTL_CHILD_PANEL=beats; pant 11-mascara SIMCTL_CHILD_SEL=overlay SIMCTL_CHILD_PANEL=mask
 pant 12-fondo SIMCTL_CHILD_SEL=main SIMCTL_CHILD_PANEL=cutout; pant 13-subtitulos SIMCTL_CHILD_PANEL=captions; pant 14-formato SIMCTL_CHILD_PANEL=canvas
 pant 15-anim SIMCTL_CHILD_SEL=overlay SIMCTL_CHILD_PANEL=anim; pant 16-play SIMCTL_CHILD_PLAY=1; pant 17-sonidos SIMCTL_CHILD_PANEL=sfx
+xcrun simctl terminate $D $B
+# Con los dedos (los vídeos de prueba siguen dentro de la app)
+xcodebuild test-without-building -project App/Zorzal.xcodeproj -scheme Toques -destination "id=$D" -derivedDataPath build -resultBundlePath toques.xcresult CODE_SIGNING_ALLOWED=NO > toques.txt 2>&1
+grep -E "Test Case|error:|crash" toques.txt | cut -c1-250 | tee salida/toques.txt
+mkdir at && xcrun xcresulttool export attachments --path toques.xcresult --output-path at > /dev/null 2>&1
+python3 - <<'P'
+import json,shutil
+for t in json.load(open('at/manifest.json')):
+    for a in t['attachments']:
+        n=a.get('suggestedHumanReadableName','x').split('_')[0]; shutil.copy('at/'+a['exportedFileName'],'salida/ui-t-'+n+'.png')
+P
+cp ~/Library/Logs/DiagnosticReports/Zorzal* salida/ 2>/dev/null
+for f in salida/ui-t-*.png; do ffmpeg -v error -y -i $f -q:v 3 ${f%.png}.jpg; rm $f; done
 cd salida; for f in ui-*.jpg; do ffmpeg -v error -y -i $f -vf scale=603:-1 -q:v 3 s-$f && mv s-$f $f; done; ls -la

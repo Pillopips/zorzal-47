@@ -75,24 +75,32 @@ final class Baker: ObservableObject {
     @Published var img: [String: UIImage] = [:]
     private let q = DispatchQueue(label: "pips.baker", qos: .userInitiated)
     private var base: CIImage?
-    private var asked: Set<String> = []
+    private var asked: Set<String> = [], queue: [(String, (CIImage) -> CIImage)] = [], started = false
     @MainActor func setup(_ m: EditorModel) {
-        guard base == nil else { return }
-        if let plan = m.player.built?.box.plan {
-            let (s, _) = PreviewHub.shared.get(); let f = Renderer.shared.frame(plan, at: min(m.time, max(0, plan.duration - 0.05))) { s[$0] }
-            let sq = min(f.extent.width, f.extent.height), k = 200 / sq
-            let c = f.cropped(to: CGRect(x: f.extent.midX - sq / 2, y: f.extent.midY - sq / 2 + (f.extent.height - sq) * 0.12, width: sq, height: sq))
-            let r = c.transformed(by: .init(translationX: -c.extent.minX, y: -c.extent.minY)).applyingFilter("CILanczosScaleTransform", parameters: ["inputScale": k]).cropped(to: CGRect(x: 0, y: 0, width: 200, height: 200))
-            if let cg = Renderer.shared.cg(r) { base = CIImage(cgImage: cg, options: [.colorSpace: NSNull()]) }
+        guard !started else { return }; started = true
+        let p = m.p, d = m.dir, t = m.time
+        Task {
+            let u = await EditorModel.still(p, dir: d, at: t, short: 220)
+            self.base = await Task.detached { () -> CIImage in
+                guard let cg = u?.cgImage else { return Self.sample(0.6) }
+                let f = CIImage(cgImage: cg, options: [.colorSpace: NSNull()]), sq = min(f.extent.width, f.extent.height), k = 200 / sq
+                let c = f.cropped(to: CGRect(x: f.extent.midX - sq / 2, y: f.extent.midY - sq / 2 + (f.extent.height - sq) * 0.12, width: sq, height: sq))
+                let r = c.transformed(by: .init(translationX: -c.extent.minX, y: -c.extent.minY)).applyingFilter("CILanczosScaleTransform", parameters: ["inputScale": k]).cropped(to: CGRect(x: 0, y: 0, width: 200, height: 200))
+                return Renderer.shared.cg(r).map { CIImage(cgImage: $0, options: [.colorSpace: NSNull()]) } ?? Self.sample(0.6)
+            }.value
+            let l = self.queue; self.queue = []; for x in l { self.bake(x.0, x.1) }
         }
-        if base == nil { base = Self.sample(0.6) }
     }
     static func sample(_ h: Double) -> CIImage {
         CIFilter(name: "CILinearGradient", parameters: ["inputPoint0": CIVector(x: 0, y: 0), "inputPoint1": CIVector(x: 200, y: 200), "inputColor0": CIColor(color: UIColor(hue: h, saturation: 0.75, brightness: 0.5, alpha: 1)), "inputColor1": CIColor(color: UIColor(hue: h + 0.12, saturation: 0.45, brightness: 1, alpha: 1))])!.outputImage!.cropped(to: CGRect(x: 0, y: 0, width: 200, height: 200))
     }
     func ask(_ id: String, _ f: @escaping (CIImage) -> CIImage) {
-        guard !asked.contains(id), let b = base else { return }
+        guard !asked.contains(id) else { return }
         asked.insert(id)
+        if base == nil { queue.append((id, f)) } else { bake(id, f) }
+    }
+    private func bake(_ id: String, _ f: @escaping (CIImage) -> CIImage) {
+        guard let b = base else { return }
         q.async { let o = f(b).cropped(to: b.extent); if let c = Renderer.shared.cg(o) { let u = UIImage(cgImage: c); DispatchQueue.main.async { self.img[id] = u } } }
     }
 }

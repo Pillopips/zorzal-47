@@ -180,7 +180,7 @@ struct Transport: View {
     var body: some View {
         ZStack {
             Ruler(time: player.time, pps: m.pps, dur: m.p.duration)
-                .mask(LinearGradient(stops: [.init(color: .clear, location: 0.22), .init(color: .black, location: 0.32), .init(color: .black, location: 0.68), .init(color: .clear, location: 0.78)], startPoint: .leading, endPoint: .trailing))
+                .mask(LinearGradient(stops: [.init(color: .clear, location: 0.22), .init(color: .black, location: 0.32), .init(color: .black, location: 0.38), .init(color: .clear, location: 0.42), .init(color: .clear, location: 0.58), .init(color: .black, location: 0.62), .init(color: .black, location: 0.68), .init(color: .clear, location: 0.78)], startPoint: .leading, endPoint: .trailing))
             VStack(spacing: 0) {
                 Text(clock(player.time)).foregroundStyle(.white)
                 Text(clock(m.p.duration)).foregroundStyle(.gray)
@@ -310,7 +310,7 @@ struct EditorView: View {
                 Toggle("Zonas seguras de Reels", systemImage: "rectangle.dashed", isOn: $m.safeZones)
             } label: { HStack(spacing: 5) { Text(m.p.name).font(.system(size: 16, weight: .bold)).lineLimit(1); Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)) }.foregroundStyle(.white) }
             Spacer(minLength: 4)
-            Button { settings = true } label: { Text(m.p.res >= 2160 ? "4K" : m.p.res == 1440 ? "2K" : "\(m.p.res)p").font(.system(size: 15, weight: .bold)).frame(height: 40) }
+            Button { settings = true } label: { Text(verbatim: m.p.res >= 2160 ? "4K" : m.p.res == 1440 ? "2K" : "\(m.p.res)p").font(.system(size: 15, weight: .bold)).frame(height: 40) }
             Button { m.player.pause(); export = true } label: { Text("Exportar").font(.system(size: 14, weight: .semibold)).padding(.horizontal, 13).frame(height: 33).background(Color.chip, in: RoundedRectangle(cornerRadius: 8)) }.disabled(m.p.duration < 0.1)
         }.foregroundStyle(.white).padding(.horizontal, 12).frame(height: 46)
     }

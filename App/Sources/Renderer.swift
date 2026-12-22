@@ -166,6 +166,9 @@ final class Renderer {
             img = run("mascara", e, [img, sz, type, CIVector(x: m.x, y: m.y, z: m.w, w: m.h), CIVector(x: m.rot * .pi / 180, y: m.feather, z: m.round, w: m.invert ? 1 : 0)]) ?? img
         }
         if pose.blur > 0.01 { img = blurred(img.cropped(to: e), pose.blur * e.width * 0.05, clamp: false) }
+        // Borde transparente de un píxel: sin él, al girar o encoger se estiran los píxeles del filo
+        let moved = abs(v.rot + pose.rot) > 0.01 || c.mask != nil || c.cut != nil || c.chroma != nil || c.sticker || abs(v.scale * pose.scale - 1) > 0.001 || pose.sx != 1 || pose.sy != 1
+        if moved { img = img.cropped(to: e.insetBy(dx: 1, dy: 1)).composited(over: CIImage(color: .clear).cropped(to: e.insetBy(dx: -3, dy: -3))) }
         // Colocación
         let s = fit * v.scale * pose.scale / pre
         var m = CGAffineTransform(translationX: -e.midX, y: -e.midY)

@@ -4,7 +4,7 @@ import Photos
 import PencilKit
 
 @main struct PipsVidsApp: App {
-    var body: some Scene { WindowGroup { Root() } }
+    var body: some Scene { WindowGroup { Root().environment(\.locale, Locale(identifier: "es")) } }
 }
 
 struct Root: View {
@@ -33,7 +33,7 @@ struct Root: View {
         .fullScreenCover(isPresented: $cam) { CameraView { urls in
             cam = false; guard !urls.isEmpty else { return }
             Task {
-                var p = Project(); p.name = "Grabación " + Date().formatted(.dateTime.day().month().hour().minute())
+                var p = Project(); p.name = "Grabación " + Date().formatted(.dateTime.day().month().hour().minute().locale(Locale(identifier: "es")))
                 for u in urls { if let m = try? await Media.add(u, to: Store.dir(p.id)) { var c = Clip(media: m); c.srcDur = m.duration; p.main.append(c) }; try? FileManager.default.removeItem(at: u) }
                 Store.shared.save(p); try? await Task.sleep(nanoseconds: 500_000_000); open = p
             }
@@ -73,7 +73,7 @@ struct ProjectsView: View {
                                 .overlay(alignment: .bottomTrailing) { Text(clock(p.duration)).font(.system(size: 11, weight: .bold).monospacedDigit()).foregroundStyle(.white).padding(.horizontal, 7).padding(.vertical, 4).background(.black.opacity(0.6), in: Capsule()).padding(8) }
                         }.buttonStyle(.plain)
                         HStack(spacing: 2) {
-                            VStack(alignment: .leading, spacing: 1) { Text(p.name).font(.system(size: 14, weight: .semibold)).lineLimit(1); Text(p.modified.formatted(.relative(presentation: .named))).font(.system(size: 11)).foregroundStyle(.gray) }
+                            VStack(alignment: .leading, spacing: 1) { Text(p.name).font(.system(size: 14, weight: .semibold)).lineLimit(1); Text(p.modified.formatted(.relative(presentation: .named).locale(Locale(identifier: "es")))).font(.system(size: 11)).foregroundStyle(.gray) }
                             Spacer()
                             Menu {
                                 Button("Cambiar nombre", systemImage: "pencil") { name = p.name; ren = p }
@@ -86,7 +86,7 @@ struct ProjectsView: View {
             }.padding(.horizontal, 16).padding(.bottom, 90)
         }
         .overlay(alignment: .bottomTrailing) {
-            Button { let p = Project(name: "Proyecto " + Date().formatted(.dateTime.day().month(.abbreviated))); open(p) } label: { Image(systemName: "plus").font(.system(size: 22, weight: .bold)).foregroundStyle(Color(uiColor: .systemBackground)).frame(width: 56, height: 56).background(Color.primary, in: RoundedRectangle(cornerRadius: 17)) }.padding(18).accessibilityLabel("Proyecto nuevo")
+            Button { let p = Project(name: "Proyecto " + Date().formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "es")))); open(p) } label: { Image(systemName: "plus").font(.system(size: 22, weight: .bold)).foregroundStyle(Color(uiColor: .systemBackground)).frame(width: 56, height: 56).background(Color.primary, in: RoundedRectangle(cornerRadius: 17)) }.padding(18).accessibilityLabel("Proyecto nuevo")
         }
         .tint(.primary)
         .alert("Nombre del proyecto", isPresented: Binding(get: { ren != nil }, set: { if !$0 { ren = nil } })) { TextField("Nombre", text: $name); Button("Guardar") { if var p = ren, !name.isEmpty { p.name = name; store.save(p) }; ren = nil }; Button("Cancelar", role: .cancel) { ren = nil } }
