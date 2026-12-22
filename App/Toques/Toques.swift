@@ -43,12 +43,12 @@ final class Toques: XCTestCase {
     func mueve(_ n: String, _ v: CGFloat) { let d = app.sliders[n].firstMatch; XCTAssert(d.waitForExistence(timeout: 6), "no está el control \(n)"); if d.exists { d.adjust(toNormalizedSliderPosition: v) }; sleep(1) }
     func testRevelado() {
         p(0.42, 0.845).tap(); sleep(1)
-        barra("Ajustar"); foto("d1-ajustes"); toca("Color por tonos"); sleep(1); toca("Aguamarina"); mueve("Matiz", 0.9); mueve("Saturación", 0.8); foto("d2-tonos")
+        barra("Ajustar"); foto("d1-ajustes"); toca("Por tonos"); sleep(1); toca("Aguamarina"); mueve("Matiz", 0.9); mueve("Saturación", 0.8); foto("d2-tonos")
         toca("Piel"); mueve("Tono de piel", 0.9); foto("d3-piel")
-        toca("Tono dividido"); toca("Luces"); mueve("Intensidad", 0.8); toca("Sombras"); mueve("Intensidad", 0.6); foto("d4-dividido"); toca("Hecho"); sleep(1)
+        toca("Dividido"); toca("Luces"); mueve("Intensidad", 0.8); toca("Sombras"); mueve("Intensidad", 0.6); foto("d4-dividido"); toca("Hecho"); sleep(1)
         barra("Filtros"); sleep(8); foto("d5-filtros"); toca("Película"); sleep(4); toca("KG2"); sleep(2); mueve("Carácter", 0.9); mueve("Calidez", 0.8); foto("d6-kg2")
         toca("Recetas"); sleep(4); toca("Gold 200"); sleep(2); foto("d7-receta"); toca("Hecho"); sleep(1)
-        barra("Marco"); sleep(6); toca("Polaroid"); sleep(2); foto("d8-marco"); toca("Escáner"); sleep(2); foto("d9-escaner"); toca("Hecho"); sleep(1); XCTAssertEqual(app.state, .runningForeground)
+        barra("Marco"); sleep(6); toca("Polaroid"); sleep(2); foto("d8-marco"); p(0.8, 0.62).press(forDuration: 0.05, thenDragTo: p(0.1, 0.62)); sleep(3); toca("Escáner"); sleep(2); foto("d9-escaner"); toca("Hecho"); sleep(1); XCTAssertEqual(app.state, .runningForeground)
     }
     func testTexto() {
         toca("Texto"); sleep(3); let t = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
@@ -58,7 +58,7 @@ final class Toques: XCTestCase {
         p(0.5, 0.32).press(forDuration: 0.1, thenDragTo: p(0.6, 0.2)); sleep(1); foto("c3-movido")
         if app.buttons["Hecho"].exists { app.buttons["Hecho"].firstMatch.tap() }; sleep(1)
         toca("Fotograma clave"); sleep(1); foto("c4-clave")
-        toca("Exportar"); sleep(4); foto("c5-exportar"); toca("Cerrar"); sleep(1); toca("Cerrar"); sleep(3); foto("c6-casa")
+        toca("Exportar"); sleep(4); foto("c5-exportar"); toca("Cerrar"); sleep(2); p(0.072, 0.098).tap(); sleep(3); foto("c6-casa")
         toca("Ideas"); sleep(1); toca("Idea nueva"); sleep(2); foto("c7-idea"); XCTAssertEqual(app.state, .runningForeground)
     }
 }

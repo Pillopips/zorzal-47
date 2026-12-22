@@ -18,15 +18,28 @@ Después: Android y navegador.
 - `Model.swift`: proyecto en JSON sin nada de iOS (formato para Android/web), curvas de velocidad, fotogramas clave, animaciones.
 - `Catalog.swift`: efectos, transiciones, filtros, textos y sonidos, con sus valores.
 - `Comun.h`, `Analogico.metal` (película, grano, cinta), `Kernels.metal` (resto). uv con Y hacia abajo.
+- `Revelado.metal` (grano medido, color por tonos, piel, tono dividido, marcos), `Fugas.metal` (fugas de luz, solo como transición), `Filtros.swift` (tablas de filtros, losa de grano, texto de los marcos).
+- `Resources/filtros.bin` y `.json` salen de `python3 tools/filtros.py <app-2-nativa>/nativa/Resources`; ahí se cambia la selección.
 - `Renderer.swift` pinta un fotograma; `TextRender.swift` los textos; `Engine.swift` monta, reproduce y exporta; `Media.swift` importa, quita fondo, invierte, voces, ritmo, subtítulos.
 - `EditorModel.swift` (acciones y deshacer), `TimelineView.swift`, `EditorView.swift`, `Panels.swift`, `Home.swift`, `Camera.swift`.
 - `Prueba.swift` y `Toques/`: pruebas automáticas; no van en el IPA.
+
+## Versión 0.3 (traído de Editor 2, que no se ha tocado)
+Decidido por el usuario: selección corta de filtros, sin doble exposición en vídeo, fugas de luz solo como transiciones animadas, marcos sí. Curvas, polvo, Dream e Impreso 70: no se han traído.
+- 37 filtros medidos (de 216: fuera los casi iguales entre sí y los que ensucian el vídeo comprimido) y 8 recetas (de 24), que traen su halación y su grano. Carácter en 14 y Calidez en 12. Los filtros de la 0.2 no salen, pero sus proyectos se ven igual (`Catalog.viejos`).
+- Grano medido («Foto fino/medio/fuerte/B/N», ajuste Grano y recetas). Probado en vídeos reales exportados: al tamaño de foto (0,5) la compresión de redes deja el 41 %; a 1,1 el 58 % y a 2 el 70 %. Por eso en vídeo va entre 1 y 1,9. Voltear trozos de la losa dejaba costuras: se voltea entera en cada fotograma.
+- Color por tonos: a qué tono pertenece cada zona se decide con el color suavizado; con el color crudo salían los bloques de la compresión.
+- Marcos en un clip o en todo el vídeo (los textos y subtítulos van por encima).
+
+Por comprobar en el iPhone: fluidez con receta + marco + grano a la vez.
+
+**Aparcado:** una sola app con Foto (Editor 2) y Vídeo (PipsVids). El usuario dijo que ya lo hablaremos; no empezar sin que lo pida. Estudio: PipsVids iría como módulo aparte con sus propios sombreadores (los de Core Image se compilan distinto), Editor 2 sin modificar y con su identificador `com.pillopips.editor2` para conservar la galería; chocan solo los nombres `EditorModel` y `ShareSheet`; habría que sustituir su `UpdateChecker`.
 
 ## Versión 0.2 (primera para instalar)
 Comprobado en máquina: montaje, 98 efectos y transiciones, exportar 1080p, invertir, quitar fondo en foto y vídeo (también vídeo girado), voces, silencios, ritmo, texto a voz, y en el simulador dividir, recortar, reordenar, deshacer, texto, fotogramas clave y paneles.
 
 Por comprobar en el iPhone (aquí no se puede): cámara, subtítulos automáticos, grabar voz, importar desde Fotos, vídeos HDR del iPhone, fluidez en 4K y con varios efectos, guardar en Fotos.
 
-Ideas siguientes: cámara lenta fluida, estabilizar, plantillas, filtros de Editor 2, aprender del uso real.
+Ideas siguientes: cámara lenta fluida, estabilizar, plantillas, aprender del uso real.
 
 Workflows: `ipa.yml` (main y dev), `mac.yml` (quitar fondo, exportar; resultados en `capturas-mac`), `prueba.yml` (pantallas; se lanza a mano con `gh workflow run prueba.yml --ref dev`). Si un trabajo sale «cancelled» sin pasos, GitHub no tenía Macs libres: relanzarlo.

@@ -14,7 +14,7 @@ extension Panel {
     }
     var height: CGFloat {
         switch self {
-        case .volume: return 196; case .opacity, .slip: return 112; case .kfEase, .beats: return 130; case .adjust, .layerAdjust: return 268; case .marco, .marcoTodo: return 330; case .filters, .layerFilters: return 306
+        case .volume: return 196; case .opacity, .slip: return 112; case .kfEase, .beats: return 130; case .adjust, .layerAdjust: return 284; case .marco, .marcoTodo: return 330; case .filters, .layerFilters: return 324
         case .effects, .layerEffects, .film, .layerFilm, .transition: return 366; case .speed: return 330; case .textEdit, .captionStyle: return 330; case .anim, .cutout, .chroma, .mask: return 270; case .captions: return 290
         case .sfx, .stickers, .tts: return 330; default: return 230
         }
@@ -324,7 +324,7 @@ struct AdjustPanel: View {
     @State private var zona = 0
     init(values: [String: Double], set: @escaping (String, Double) -> Void, reset: @escaping () -> Void) { self.values = values; self.set = set; self.reset = reset }
     var body: some View {
-        Chips(items: [(0, "Luz y color"), (1, "Color por tonos"), (2, "Piel"), (3, "Tono dividido")], on: tab) { tab = $0 }
+        Chips(items: [(0, "Luz y color"), (1, "Por tonos"), (2, "Piel"), (3, "Dividido")], on: tab) { tab = $0 }
         switch tab {
         case 1: tones
         case 2: skin
