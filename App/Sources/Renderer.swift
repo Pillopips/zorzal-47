@@ -147,7 +147,9 @@ final class Renderer {
         let e = img.extent, sz = CIVector(x: e.width, y: e.height)
         var strokeImg: CIImage? = nil
         if let k = c.cut, !k.matte.isEmpty, let mid = plan.mattes[c.id], let mb = source(mid) {
-            var m = CIImage(cvPixelBuffer: mb)
+            // La silueta está guardada con el mismo giro que el vídeo original
+            var m = CIImage(cvPixelBuffer: mb).oriented(forExifOrientation: Int32(c.media.orientation))
+            m = m.transformed(by: .init(translationX: -m.extent.minX, y: -m.extent.minY))
             m = m.transformed(by: .init(scaleX: E.width / m.extent.width, y: E.height / m.extent.height))
             let mm = prep(m)
             if k.stroke != "no" {

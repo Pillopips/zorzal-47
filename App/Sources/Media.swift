@@ -132,7 +132,16 @@ enum Media {
         var last: CIImage?, center: CGPoint?
         var error: Error?
         init(mode: String, orientation: CGImagePropertyOrientation, point: CGPoint?) {
-            self.mode = mode; ori = orientation; self.point = point; center = point
+            self.mode = mode; ori = orientation; self.point = point
+            // El dedo toca la imagen derecha; Vision numera los sujetos sobre la imagen tal como está en el archivo
+            center = point.map { p in
+                switch orientation {
+                case .right: return CGPoint(x: p.y, y: 1 - p.x)
+                case .left: return CGPoint(x: 1 - p.y, y: p.x)
+                case .down: return CGPoint(x: 1 - p.x, y: 1 - p.y)
+                default: return p
+                }
+            }
             person.qualityLevel = .accurate; person.outputPixelFormat = kCVPixelFormatType_OneComponent8
         }
         /// Silueta del fotograma, girada como el vídeo original y suavizada con la anterior para que no tiemble
@@ -155,7 +164,7 @@ enum Media {
             guard var q = m else { return nil }
             // Vision contesta con la imagen derecha: se devuelve al giro del archivo (salvo que ya venga como el archivo)
             let turned = ori == .right || ori == .left, tall = size.height > size.width
-            let raw = turned && abs(size.width - size.height) > 8 && (q.extent.height > q.extent.width) == tall
+            let raw = !turned || (abs(size.width - size.height) > 8 && (q.extent.height > q.extent.width) == tall)
             let back: [CGImagePropertyOrientation: Int32] = [.up: 1, .right: 8, .down: 3, .left: 6]
             if !raw { q = q.oriented(forExifOrientation: back[ori] ?? 1) }
             q = q.transformed(by: .init(translationX: -q.extent.minX, y: -q.extent.minY))

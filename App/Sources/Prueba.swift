@@ -155,6 +155,7 @@ enum Prueba {
             }
             return "ok"
         }
+        await test("elegir tocando") { let r = try await Media.matte(corto, dir: d, mode: "objeto", point: CGPoint(x: 0.5, y: 0.5)) { _ in }; return r.0 }
         }
         log("terminado"); if mac { try? Data().write(to: out.appendingPathComponent("fin")); exit(0) }
     }
