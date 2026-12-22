@@ -70,18 +70,20 @@ final class Compositor: NSObject, AVVideoCompositing {
     /// Vista previa: se pinta al tamaño que el iPhone aguante sin tirones y se amplía al final
     private func vista(_ r: AVAsynchronousVideoCompositionRequest, _ i: Instr, _ plan: RenderPlan, _ t: Double, _ out: CVPixelBuffer) {
         huecos.wait()
-        let t0 = CACurrentMediaTime(), k = Ritmo.shared.escala, R = CGRect(origin: .zero, size: plan.size)
+        let k = Ritmo.shared.escala, R = CGRect(origin: .zero, size: plan.size)
         var p = plan
         if k < 0.99 { if let c = chico, c.de === plan, c.k == k { p = c.plan } else { p = plan.scaled(k); chico = (plan, k, p) } }
         var img = Renderer.shared.frame(p, at: t) { r.sourceFrame(byTrackID: $0) }
         if p !== plan { img = img.clampedToExtent().transformed(by: .init(scaleX: plan.size.width / p.size.width, y: plan.size.height / p.size.height)).cropped(to: R) }
         let d = CIRenderDestination(pixelBuffer: out); d.colorSpace = nil
         guard let task = try? Renderer.shared.ligero.startTask(toRender: img, from: R, to: d, at: .zero) else { huecos.signal(); r.finish(with: NSError(domain: "pips", code: 3)); return }
-        let cpu = CACurrentMediaTime() - t0, dur = i.timeRange.duration.seconds > 0 ? r.renderContext.videoComposition.frameDuration.seconds : 1 / 30.0
+        let t1 = CACurrentMediaTime(), dur = i.timeRange.duration.seconds > 0 ? r.renderContext.videoComposition.frameDuration.seconds : 1 / 30.0
         fin.async {
             let info = try? task.waitUntilCompleted()
             self.huecos.signal()
-            Ritmo.shared.mide(max(cpu, info?.kernelExecutionTime ?? 0), de: dur, plan)
+            // Solo cuenta lo que tarda la gráfica: es lo único que se arregla pintando más pequeño
+            let g = info?.kernelExecutionTime ?? 0
+            Ritmo.shared.mide(g > 0 ? g : (CACurrentMediaTime() - t1) / 2, de: dur, plan)
             if PreviewHub.shared.box === i.box {
                 var s: [CMPersistentTrackID: CVPixelBuffer] = [:]
                 for id in r.sourceTrackIDs { if let b = r.sourceFrame(byTrackID: id.int32Value) { s[id.int32Value] = b } }

@@ -89,6 +89,8 @@ final class EditorModel: ObservableObject {
             n.texts[i].dur = e - s; n.texts[i].words = o.words.map { WordT(s: $0.s, t: $0.t * k, d: $0.d * k) }
         }
         if !fuera.isEmpty { n.texts.removeAll { fuera.contains($0.id) } }
+        let subs = n.texts.indices.filter { n.texts[$0].caption }.sorted { n.texts[$0].start < n.texts[$1].start }
+        for (i, k) in zip(subs, subs.dropFirst()) where n.texts[i].start + n.texts[i].dur > n.texts[k].start { n.texts[i].dur = max(0.08, n.texts[k].start - n.texts[i].start) }     // nunca dos a la vez
         for i in n.layers.indices where la[n.layers[i].id] == n.layers[i].start { n.layers[i].start = max(0, n.layers[i].start + shift(n.layers[i].start)) }
         Self.fixLanes(&n)
         return n

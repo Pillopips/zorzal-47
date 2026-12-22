@@ -24,6 +24,19 @@ Después: Android y navegador.
 - `EditorModel.swift` (acciones y deshacer), `TimelineView.swift`, `EditorView.swift`, `Panels.swift`, `Home.swift`, `Camera.swift`.
 - `Prueba.swift` y `Toques/`: pruebas automáticas; no van en el IPA.
 
+## Versión 0.5 (fallos y peticiones tras probar la 0.4)
+- **Recortar clips**: el borde se enseña con filtros y efectos (`Player.showEdge`), las miniaturas van clavadas al original, el cabezal ya no salta al soltar y un clip con curva se corta sin cambiar la velocidad del resto (`SpeedMap.trim`). `rebuild` vuelve siempre a `player.time`.
+- **Lo que va encima de un clip** (textos, capas, subtítulos) sigue pegado al mismo momento del vídeo al recortar o cambiar la velocidad (`EditorModel.anchored`).
+- **Transiciones**: el montaje espera a que pare el dedo (`rebuild(delay:)`) y luego se enseña sola (`EditorModel.show`).
+- **Velocidad** y **Ajustar** calcados a capturas de Edits del usuario: curva grande con línea que se arrastra, añadir/quitar punto, imán en 1×, plantillas solo al pedirlas; pestañas con automático, blancos, tonos, piel, estilo, ruedas, curvas (`Color.metal`) y ajustes guardados (`ajustes.json`).
+- **Archivos**: `Archivos.elegir` (selector del sistema con copia). No usar `.fileImporter`: con dos en la misma pantalla solo funciona uno.
+- **Fluidez**: dos fotogramas en marcha a la vez, pasos de 8 bits y tamaño que baja solo mientras se reproduce si la gráfica no llega (`Ritmo`); en pausa y al exportar, completo. En el simulador, todo puesto: de 41 a 27 ms por fotograma.
+- Pantalla completa, copiar ajustes entre clips, VHS limpio, 8 mm sin perforación (Super 8 la conserva).
+- Solo se exporta en SDR: el usuario dijo que el HDR le da igual.
+
+Por comprobar en el iPhone: que ya no haya tirones con VHS + grano + efecto + color; música desde iCloud Drive.
+Sin hacer, por si lo pide: tiradores en las esquinas del recuadro del vídeo, como en Edits.
+
 ## Versión 0.3 (traído de Editor 2, que no se ha tocado)
 Decidido por el usuario: selección corta de filtros, sin doble exposición en vídeo, fugas de luz solo como transiciones animadas, marcos sí. Curvas, polvo, Dream e Impreso 70: no se han traído.
 - 37 filtros medidos (de 216: fuera los casi iguales entre sí y los que ensucian el vídeo comprimido) y 8 recetas (de 24), que traen su halación y su grano. Carácter en 14 y Calidez en 12. Los filtros de la 0.2 no salen, pero sus proyectos se ven igual (`Catalog.viejos`).
