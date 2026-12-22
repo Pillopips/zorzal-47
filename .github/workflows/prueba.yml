@@ -1,8 +1,5 @@
 name: Prueba
 on:
-  push:
-    branches: [dev]
-    paths: ["App/**", "tools/**", ".github/workflows/prueba.yml"]
   workflow_dispatch:
 jobs:
   prueba:
