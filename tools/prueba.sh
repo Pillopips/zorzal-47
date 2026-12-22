@@ -13,6 +13,7 @@ ffmpeg -v error -y -f lavfi -i color=0x1abf33:s=1080x1920 -i $M/f5.jpg -filter_c
 say -v Mónica -o v.aiff "Hola. Hoy vamos a probar los subtítulos. [[slnc 1500]] Y también quitamos los silencios largos." || say -o v.aiff "Hello. Testing one two three. [[slnc 1500]] And again after a pause."
 ffmpeg -v error -y -i v.aiff -f lavfi -i "anoisesrc=a=0.012:c=pink" -filter_complex "[0]apad=pad_dur=0.5[a];[a][1]amix=duration=first:normalize=0" -c:a aac $M/voz.m4a
 cp tools/prueba/musica.m4a $M/
+[ -n "$SOLO_MEDIOS" ] && exit 0
 APP=build/Build/Products/Release-iphonesimulator/Zorzal.app; B=com.pillopips.zorzal47
 D=$(xcrun simctl list devices available | grep -E "iPhone 16 Pro \(" | head -1 | grep -oE "[0-9A-F-]{36}"); [ -z "$D" ] && D=$(xcrun simctl list devices available | grep -E "iPhone" | head -1 | grep -oE "[0-9A-F-]{36}")
 xcrun simctl boot $D; xcrun simctl bootstatus $D -b
@@ -31,9 +32,9 @@ if [ -f $E ]; then ffmpeg -v error -y -i $E -vf "fps=2.2,scale=216:-1,tile=10x4"
 for f in invertido silueta-persona silueta-objeto; do [ -f salida/$f.mov ] && ffmpeg -v error -y -i salida/$f.mov -vf "fps=2,scale=160:-1,tile=8x1" -frames:v 1 salida/$f.jpg; rm -f salida/$f.mov; done
 pant() { n=$1; shift; env "$@" SIMCTL_CHILD_PRUEBA=${P:-ui} xcrun simctl launch --terminate-running-process $D $B >/dev/null; sleep ${W:-6}; xcrun simctl io $D screenshot --type=jpeg salida/ui-$n.jpg 2>/dev/null; }
 P=casa W=5 pant 00-proyectos A=1
-W=11 pant 01-editor A=1
+W=12 pant 01-editor A=1
 pant 02-clip SIMCTL_CHILD_SEL=main; pant 03-velocidad SIMCTL_CHILD_SEL=main SIMCTL_CHILD_N=1 SIMCTL_CHILD_PANEL=speed SIMCTL_CHILD_T=5
-pant 04-pelicula SIMCTL_CHILD_PANEL=layerFilm SIMCTL_CHILD_T=5; pant 04b-efectos SIMCTL_CHILD_SEL=main SIMCTL_CHILD_N=1 SIMCTL_CHILD_PANEL=film SIMCTL_CHILD_T=5; pant 05-transicion SIMCTL_CHILD_SEL=trans SIMCTL_CHILD_PANEL=transition SIMCTL_CHILD_T=3.6
+pant 04-pelicula SIMCTL_CHILD_PANEL=layerFilm SIMCTL_CHILD_T=5; W=22 pant 04b-efectos SIMCTL_CHILD_SEL=main SIMCTL_CHILD_N=1 SIMCTL_CHILD_PANEL=film SIMCTL_CHILD_T=5; pant 05-transicion SIMCTL_CHILD_SEL=trans SIMCTL_CHILD_PANEL=transition SIMCTL_CHILD_T=3.6
 pant 06-texto SIMCTL_CHILD_SEL=text SIMCTL_CHILD_PANEL=textEdit; pant 07-subs SIMCTL_CHILD_SEL=cap SIMCTL_CHILD_PANEL=captionStyle
 pant 08-ajustes SIMCTL_CHILD_SEL=main SIMCTL_CHILD_PANEL=adjust; pant 09-filtros SIMCTL_CHILD_SEL=main SIMCTL_CHILD_PANEL=filters
 pant 10-audio SIMCTL_CHILD_SEL=audio SIMCTL_CHILD_PANEL=beats; pant 11-mascara SIMCTL_CHILD_SEL=overlay SIMCTL_CHILD_PANEL=mask

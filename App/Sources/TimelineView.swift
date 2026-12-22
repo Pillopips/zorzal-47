@@ -187,6 +187,7 @@ final class TimelineUIView: UIView, UIScrollViewDelegate, UIGestureRecognizerDel
         }
         for (k, b) in trans where !ts.contains(k) { b.removeFromSuperview(); trans[k] = nil }
         plus.frame = CGRect(x: bounds.width - 40, y: (rows["m"] ?? 0) + hMain / 2 - 15 - scroll.contentOffset.y, width: 30, height: 30)
+        plus.isHidden = m.sel != nil
         // Selección
         if let s = m.sel, let v = items[s] {
             let f = v.frame
@@ -257,7 +258,6 @@ final class TimelineUIView: UIView, UIScrollViewDelegate, UIGestureRecognizerDel
             let q = convert(pt, to: content)
             if hr.frame.insetBy(dx: -10, dy: -8).offsetBy(dx: 4, dy: 0).contains(q) { return hr }
             if hl.frame.insetBy(dx: -10, dy: -8).offsetBy(dx: -4, dy: 0).contains(q) { return hl }
-            if let s = m.sel, case .trans = s {} else {}
         }
         return super.hitTest(pt, with: e)
     }

@@ -14,7 +14,7 @@ final class Toques: XCTestCase {
         toca("Dividir"); sleep(2); foto("a2-dividido")
         p(0.62, main).tap(); sleep(1); foto("a3-segundo")
         // tirador derecho hacia la izquierda
-        p(0.905, main).press(forDuration: 0.1, thenDragTo: p(0.75, main)); sleep(2); foto("a4-recortado")
+        p(0.838, main).press(forDuration: 0.1, thenDragTo: p(0.7, main)); sleep(2); foto("a4-recortado")
         toca("Deshacer"); sleep(2); foto("a5-deshecho")
         // reordenar
         p(0.42, main).press(forDuration: 0.7, thenDragTo: p(0.75, main)); sleep(2); foto("a6-reordenado")
@@ -26,8 +26,8 @@ final class Toques: XCTestCase {
     func testPelicula() {
         p(0.42, 0.845).tap(); sleep(1)
         let pel = app.buttons["Película"].firstMatch
-        for _ in 0..<4 where !pel.isHittable { p(0.8, 0.92).press(forDuration: 0.02, thenDragTo: p(0.35, 0.92)); sleep(1) }
-        pel.tap(); sleep(6); foto("b1-panel")
+        for _ in 0..<4 where pel.frame.maxX > app.frame.maxX - 10 { p(0.85, 0.925).press(forDuration: 0.02, thenDragTo: p(0.35, 0.925)); sleep(1) }
+        foto("b0-barra"); pel.tap(); sleep(16); foto("b1-panel")
         toca("Super 8"); sleep(4); foto("b2-super8")
         toca("Controles"); sleep(2); foto("b3-controles")
         p(0.5, 0.88).press(forDuration: 0.05, thenDragTo: p(0.5, 0.62)); sleep(1); foto("b4-controles2")

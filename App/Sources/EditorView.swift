@@ -180,7 +180,7 @@ struct Transport: View {
     var body: some View {
         ZStack {
             Ruler(time: player.time, pps: m.pps, dur: m.p.duration)
-                .mask(LinearGradient(stops: [.init(color: .clear, location: 0.22), .init(color: .black, location: 0.32), .init(color: .black, location: 0.38), .init(color: .clear, location: 0.42), .init(color: .clear, location: 0.58), .init(color: .black, location: 0.62), .init(color: .black, location: 0.68), .init(color: .clear, location: 0.78)], startPoint: .leading, endPoint: .trailing))
+                .mask(LinearGradient(stops: [.init(color: .clear, location: 0.22), .init(color: .black, location: 0.32), .init(color: .black, location: 0.68), .init(color: .clear, location: 0.78)], startPoint: .leading, endPoint: .trailing))
             VStack(spacing: 0) {
                 Text(clock(player.time)).foregroundStyle(.white)
                 Text(clock(m.p.duration)).foregroundStyle(.gray)
@@ -217,6 +217,7 @@ struct Ruler: View {
             while k * st <= dur + 0.001 {
                 let t = k * st, x = s.width / 2 + CGFloat(t - time) * pps
                 if x > s.width + 30 { break }
+                if abs(x - s.width / 2) < 36 { k += 1; continue }      // hueco para el reloj
                 let l = t < 60 ? String(format: st < 1 ? "%.1fs" : "%.0fs", t) : clock(t)
                 c.draw(Text(l).font(.system(size: 10, weight: .medium)).foregroundColor(.gray), at: CGPoint(x: x, y: s.height * 0.36))
                 c.fill(Path(CGRect(x: x - 0.5, y: s.height * 0.6, width: 1, height: 7)), with: .color(.gray.opacity(0.6)))
@@ -260,9 +261,9 @@ struct EditorView: View {
                     }
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            if m.panel == nil || (m.panel?.showsTransport ?? true) { Transport(m: m, player: m.player) }
+            if !m.typing { Transport(m: m, player: m.player) }
             if let p = m.panel, !p.keepsTimeline {
-                PanelView(m: m, panel: p).frame(height: p.height).background(Color.panel, ignoresSafeAreaEdges: .bottom).clipShape(UnevenRoundedRectangle(topLeadingRadius: 16, topTrailingRadius: 16)).transition(.move(edge: .bottom))
+                PanelView(m: m, panel: p).frame(height: m.typing ? 104 : p.height).background(Color.panel, ignoresSafeAreaEdges: .bottom).clipShape(UnevenRoundedRectangle(topLeadingRadius: 16, topTrailingRadius: 16)).transition(.move(edge: .bottom))
             } else {
                 Timeline(model: m, onAdd: { pick = .main }).frame(height: 190)
                 if let p = m.panel { PanelView(m: m, panel: p).frame(height: p.height).background(Color.panel, ignoresSafeAreaEdges: .bottom) } else { Toolbar(m: m, pick: $pick, file: $file, crop: $crop, draw: $draw).frame(height: 62) }
@@ -293,7 +294,7 @@ struct EditorView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in m.player.pause(); m.save(now: true) }
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
-            #if targetEnvironment(simulator)
+            #if targetEnvironment(simulator) || targetEnvironment(macCatalyst)
             Prueba.hook(m)
             #endif
         }

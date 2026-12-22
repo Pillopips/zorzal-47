@@ -1,0 +1,31 @@
+name: Mac
+# Lo que el simulador no sabe hacer: quitar fondos. La misma app compilada para Mac.
+on:
+  push:
+    branches: [dev]
+    paths: ["App/Sources/Media.swift", "App/Sources/Prueba.swift", "App/Sources/Engine.swift", ".github/workflows/mac.yml"]
+  workflow_dispatch:
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 40
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen ffmpeg
+      - run: cd App && xcodegen generate
+      - run: SOLO_MEDIOS=1 bash tools/prueba.sh
+      - name: Compilar
+        run: |
+          xcodebuild -project App/Zorzal.xcodeproj -scheme Zorzal -configuration Release -destination 'generic/platform=macOS,variant=Mac Catalyst' -derivedDataPath build SUPPORTS_MACCATALYST=YES CODE_SIGNING_ALLOWED=NO ARCHS=arm64 build > registro.log 2>&1 || (grep -E "error:" registro.log | sort -u | head -60; tail -4 registro.log; exit 1)
+      - name: Probar
+        run: |
+          mkdir -p salida-mac; A=$(find build -name Zorzal.app -path "*maccatalyst*" | head -1); codesign --force --deep --sign - "$A"
+          MAC=$PWD PRUEBA=motor "$A/Contents/MacOS/Zorzal" > mac.txt 2>&1 & 
+          for i in $(seq 1 600); do [ -f salida-mac/fin ] && break; sleep 2; kill -0 $! 2>/dev/null || break; done
+          cat salida-mac/registro.txt; tail -20 mac.txt; cp mac.txt salida-mac/
+          cd salida-mac; for f in invertido silueta-persona silueta-objeto; do [ -f $f.mov ] && ffmpeg -v error -y -i $f.mov -vf "fps=2,scale=200:-1,tile=8x1" -frames:v 1 $f.jpg; rm -f $f.mov; done
+          [ -f export1080.mp4 ] && ffmpeg -v error -y -i export1080.mp4 -vf "fps=2.2,scale=216:-1,tile=10x3" -frames:v 1 export.jpg && ffmpeg -v error -y -i export1080.mp4 -c:v libx264 -crf 24 -vf scale=720:-2 export720.mp4; rm -f export1080.mp4 efectos.jpg filtros.jpg ajustes.jpg textos.jpg; ls -la
+      - if: always()
+        run: |
+          cd salida-mac && git init -q -b mac && git add -A && git -c user.name=ci -c user.email=ci@local commit -qm "Mac ${GITHUB_SHA::7}" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:capturas-mac

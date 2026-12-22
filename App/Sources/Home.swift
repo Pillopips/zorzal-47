@@ -13,7 +13,7 @@ struct Root: View {
     @State private var open: Project?
     @State private var cam = false
     init() {
-        #if targetEnvironment(simulator)
+        #if targetEnvironment(simulator) || targetEnvironment(macCatalyst)
         if ProcessInfo.processInfo.environment["PRUEBA"] != nil { Prueba.start() }
         #endif
     }

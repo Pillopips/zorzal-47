@@ -153,9 +153,11 @@ enum Media {
                 }
             } catch { self.error = error }
             guard var q = m else { return nil }
-            // Vision contesta con la imagen derecha: se devuelve al giro del archivo
+            // Vision contesta con la imagen derecha: se devuelve al giro del archivo (salvo que ya venga como el archivo)
+            let turned = ori == .right || ori == .left, tall = size.height > size.width
+            let raw = turned && abs(size.width - size.height) > 8 && (q.extent.height > q.extent.width) == tall
             let back: [CGImagePropertyOrientation: Int32] = [.up: 1, .right: 8, .down: 3, .left: 6]
-            q = q.oriented(forExifOrientation: back[ori] ?? 1)
+            if !raw { q = q.oriented(forExifOrientation: back[ori] ?? 1) }
             q = q.transformed(by: .init(translationX: -q.extent.minX, y: -q.extent.minY))
             q = q.transformed(by: .init(scaleX: size.width / q.extent.width, y: size.height / q.extent.height)).cropped(to: CGRect(origin: .zero, size: size))
             if let l = last { q = q.applyingFilter("CIDissolveTransition", parameters: ["inputTargetImage": l, "inputTime": 0.22]).cropped(to: q.extent) }

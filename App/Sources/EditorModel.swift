@@ -28,6 +28,7 @@ final class EditorModel: ObservableObject {
     @Published private(set) var undoStack: [Project] = []
     @Published private(set) var redoStack: [Project] = []
     @Published var newTextFocus = false
+    @Published var typing = false               // teclado abierto: se deja sitio al vídeo
     let player = Player()
     let dir: URL
     private var lastKey: String?, lastEdit = Date.distantPast

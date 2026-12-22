@@ -535,9 +535,12 @@ struct TextPanel: View {
         let x = m.text ?? TextItem(), s = x.style
         TextField("Escribe aquí", text: Binding(get: { x.text }, set: { m.setText($0) }), axis: .vertical).lineLimit(1...3).font(.system(size: 16)).focused($focus).padding(.horizontal, 14).padding(.vertical, 9).background(Color.chip, in: RoundedRectangle(cornerRadius: 10)).padding(.horizontal, 14)
             .onAppear { if m.newTextFocus { m.newTextFocus = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { focus = true } }; if x.caption { tab = "sub" } }
+            .onChange(of: focus) { _, f in m.typing = f }.onDisappear { m.typing = false }
             .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Hecho") { focus = false }.foregroundStyle(Color.acc) } }
+        if !m.typing {
         Chips(items: (x.caption ? [("sub", "Plantillas"), ("marca", "Palabra activa")] : [("estilo", "Estilos")]) + [("fuente", "Fuente"), ("color", "Color"), ("borde", "Contorno"), ("fondo", "Fondo"), ("sombra", "Sombra"), ("espacio", "Espaciado")], on: tab) { tab = $0; focus = false }
         ScrollView { VStack(spacing: 4) { inner(x, s) }.padding(.top, 2) }
+        }
     }
     @ViewBuilder func inner(_ x: TextItem, _ s: TextStyle) -> some View {
         switch tab {

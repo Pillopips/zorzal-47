@@ -1,11 +1,11 @@
-#if targetEnvironment(simulator)
+#if targetEnvironment(simulator) || targetEnvironment(macCatalyst)
 import UIKit
 import AVFoundation
 import CoreImage
 
 /// Pruebas automáticas en el simulador de GitHub. No va dentro del IPA.
 enum Prueba {
-    static let base = Store.root.appendingPathComponent("prueba"), out = Store.root.appendingPathComponent("salida")
+    static let base = env["MAC"].map { URL(fileURLWithPath: $0 + "/media") } ?? Store.root.appendingPathComponent("prueba"), out = env["MAC"].map { URL(fileURLWithPath: $0 + "/salida-mac") } ?? Store.root.appendingPathComponent("salida")
     static var env: [String: String] { ProcessInfo.processInfo.environment }
     static func log(_ s: String) {
         print("PRUEBA " + s)
@@ -115,7 +115,8 @@ enum Prueba {
         // Montaje completo y exportación
         guard let p = await demo() else { return }
         let d = Store.dir(p.id); log(String(format: "proyecto: %.2f s, %d golpes", p.duration, p.audios[0].beats.count))
-        for (r, n) in [(1080, "export1080")] {
+        let mac = env["MAC"] != nil
+        for (r, n) in mac ? [(1080, "export1080")] : [] {
             let t = Date()
             do {
                 log("· exportar"); let ex = Exporter(); var last = 0.0
@@ -127,9 +128,17 @@ enum Prueba {
         }
         // Herramientas
         func test(_ n: String, _ f: @escaping () async throws -> String) async { let t = Date(); log("· \(n)"); do { let r = try await limit(90, f); log(String(format: "%@: %@ (%.1f s)", n, r, Date().timeIntervalSince(t))) } catch { log("FALLO \(n): \(error.localizedDescription) \(error)") } }
+        if mac {
         await test("invertir") { let m = try await Media.reverse(p.main[0], dir: d) { _ in }; try? FileManager.default.copyItem(at: d.appendingPathComponent(m.file), to: out.appendingPathComponent("invertido.mov")); return String(format: "%.2f s de %.2f", m.duration, p.main[0].srcDur) }
         for mode in ["persona", "objeto"] { await test("silueta " + mode) { let r = try await Media.matte(p.main[2], dir: d, mode: mode) { _ in }; try? FileManager.default.copyItem(at: d.appendingPathComponent(r.0), to: out.appendingPathComponent("silueta-\(mode).mov")); return r.0 } }
-        await test("recorte foto") { let m = try Media.cutPhoto(f("f2.jpg"), dir: d, mode: "objeto"); return m.file }
+        await test("fotograma recortado") {
+            var q = p; let r = try await Media.matte(p.main[2], dir: d, mode: "persona") { _ in }
+            for (i, s) in ["liso", "sombra", "no"].enumerated() { var c = q.main[2]; c.kfs = []; c.filter = nil; var k = CutUse(); k.matte = r.0; k.from = r.1; k.stroke = s; c.cut = k; q.main = [c]; q.overlays = []; q.texts = []; q.layers = []; q.canvas.color = RGBA(0.75, 0.2, 0.15)
+                if let u = await EditorModel.still(q, dir: d, at: 1, short: 540) { try? u.jpegData(compressionQuality: 0.85)?.write(to: out.appendingPathComponent("fondo\(i).jpg")) } ; q = p }
+            return "ok"
+        }
+        await test("recorte foto") { let m = try Media.cutPhoto(f("f2.jpg"), dir: d, mode: "objeto"); try? FileManager.default.copyItem(at: d.appendingPathComponent(m.file), to: out.appendingPathComponent("recorte.png")); return m.file }
+        }
         for v in Catalog.voices { await test("voz " + v.0) { let n = try await Media.treat(f("voz.m4a"), dir: d, voice: v.0, enhance: false); let x = try await Media.pcm(d.appendingPathComponent(n)); return String(format: "%.2f s pico %.2f", Double(x.count) / 44100, x.map(abs).max() ?? 0) } }
         await test("voz limpia") { let n = try await Media.treat(f("voz.m4a"), dir: d, voice: nil, enhance: true); try? FileManager.default.copyItem(at: d.appendingPathComponent(n), to: out.appendingPathComponent("limpia.caf")); return n }
         await test("silencios") { "\(await Media.speech(f("voz.m4a"), from: 0, dur: 6).map { String(format: "%.2f-%.2f", $0.0, $0.1) })" }
@@ -141,7 +150,7 @@ enum Prueba {
             try await Task.sleep(nanoseconds: 3_000_000_000)
             return await MainActor.run { let t = pl.time; pl.close(); return String(format: "a los 3 s va por %.2f", t) }
         }
-        log("terminado")
+        log("terminado"); if mac { try? Data().write(to: out.appendingPathComponent("fin")); exit(0) }
     }
 }
 #endif
