@@ -205,7 +205,7 @@ struct ExportView: View {
             } else if k != nil { Button("Cancelar") { exp?.cancel(); k = nil }.foregroundStyle(.gray).padding(.bottom, 30) } else {
                 QualityRows(res: $res, fps: $fps)
                 Row(name: "Calidad", value: q) { q = $0 }
-                Toggle("Archivo ligero (HEVC)", isOn: $hevc).font(.system(size: 13, weight: .medium)).tint(Color.acc).padding(.horizontal, 16)
+                Toggle(isOn: $hevc) { VStack(alignment: .leading, spacing: 2) { Text("Archivo ligero (HEVC)").font(.system(size: 13, weight: .medium)); Text(hevc ? "Pesa menos con la misma calidad" : "H.264: pesa más, pero se abre en cualquier sitio").font(.system(size: 11)).foregroundStyle(.gray) } }.tint(Color.acc).padding(.horizontal, 16)
                 Button(action: go) { Text("Exportar").font(.system(size: 16, weight: .bold)).foregroundStyle(.black).frame(maxWidth: .infinity).frame(height: 50).background(.white, in: RoundedRectangle(cornerRadius: 13)) }.padding(.horizontal, 16).padding(.bottom, 14)
             }
         }
@@ -215,7 +215,7 @@ struct ExportView: View {
     }
     var sizeText: String {
         let s = m.p.canvasSize(short: Double(res)), b = s.width * s.height * Double(fps) * (0.05 + 0.16 * q) * (hevc ? 1 : 1.5) / 8 * m.p.duration
-        return "\(Int(s.width))×\(Int(s.height)) · unos " + ByteCountFormatter.string(fromByteCount: Int64(b), countStyle: .file)
+        return "\(Int(s.width))×\(Int(s.height)) · SDR · unos " + ByteCountFormatter.string(fromByteCount: Int64(b), countStyle: .file)
     }
     func out(_ i: String, _ n: String, _ f: @escaping () -> Void) -> some View {
         Button(action: f) { VStack(spacing: 8) { Image(systemName: i).font(.system(size: 21, weight: .semibold)).frame(width: 60, height: 60).background(Color.chip, in: RoundedRectangle(cornerRadius: 14)); Text(n).font(.system(size: 12, weight: .semibold)) } }.buttonStyle(.plain)

@@ -13,6 +13,7 @@ final class RenderPlan {
     let duration: Double
     var tracks: [String: CMPersistentTrackID] = [:]     // id del clip → pista de vídeo
     var mattes: [String: CMPersistentTrackID] = [:]     // id del clip → pista de la silueta
+    var sueltas: [String: CIImage] = [:]                // id del clip → imagen puesta a mano (al recortar)
     init(project: Project, size: CGSize, dir: URL, final: Bool) {
         self.project = project; self.size = size; self.dir = dir; self.final = final
         starts = project.mainStarts(); duration = project.duration
@@ -22,12 +23,20 @@ final class RenderPlan {
         r.tracks = tracks; r.mattes = mattes
         return r
     }
+    /// El mismo plan pintado más pequeño (para no ir a tirones al reproducir)
+    func scaled(_ k: Double) -> RenderPlan {
+        let r = RenderPlan(project: project, size: CGSize(width: (size.width * k / 2).rounded() * 2, height: (size.height * k / 2).rounded() * 2), dir: dir, final: final)
+        r.tracks = tracks; r.mattes = mattes; r.sueltas = sueltas
+        return r
+    }
 }
 
 final class Renderer {
     static let shared = Renderer()
     let device = MTLCreateSystemDefaultDevice()!
     let ctx: CIContext
+    /// Para reproducir: pasos intermedios de 8 bits, la mitad de memoria que mover
+    let ligero: CIContext
     private var kernels: [String: CIKernel] = [:]
     private let lock = NSLock()
     private let photos = NSCache<NSString, CIImage>()
@@ -36,9 +45,10 @@ final class Renderer {
     init() {
         // Sin gestión de color: los valores llegan y salen tal cual, igual que harán WebGL y Android.
         ctx = CIContext(mtlDevice: device, options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull(), .cacheIntermediates: false, .name: "pips"])
+        ligero = CIContext(mtlDevice: device, options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull(), .workingFormat: CIFormat.BGRA8, .cacheIntermediates: false, .name: "pips.ligero"])
         photos.countLimit = 24
         if let url = Bundle.main.url(forResource: "default", withExtension: "metallib"), let data = try? Data(contentsOf: url) {
-            let names = Catalog.fx.filter { $0.kind == .simple }.map { "fx_" + $0.id } + Catalog.trans.map { "tr_" + $0.id } + ["ajuste", "croma", "mascara", "silueta", "contorno", "cine", "grano_pro", "grano_med", "color_tonos", "marco", "ventanilla", "cinta_vhs", "minidv"]
+            let names = Catalog.fx.filter { $0.kind == .simple }.map { "fx_" + $0.id } + Catalog.trans.map { "tr_" + $0.id } + ["ajuste", "croma", "mascara", "silueta", "contorno", "cine", "grano_pro", "grano_med", "color_tonos", "marco", "ventanilla", "cinta_vhs", "minidv", "curvas", "limpia"]
             for n in names {
                 do { kernels[n] = try CIKernel(functionName: n, fromMetalLibraryData: data) } catch { print("KERNEL-FALLA \(n): \(error)") }
             }
@@ -107,6 +117,7 @@ final class Renderer {
 
     // MARK: Un clip
     func clipSource(_ c: Clip, _ plan: RenderPlan, _ source: (CMPersistentTrackID) -> CVPixelBuffer?) -> CIImage? {
+        if let i = plan.sueltas[c.id] { return i }
         if c.media.kind == .photo { return photo(plan.dir.appendingPathComponent(c.media.file)) }
         guard let id = plan.tracks[c.id], let pb = source(id) else { return nil }
         let img = CIImage(cvPixelBuffer: pb)
@@ -144,7 +155,12 @@ final class Renderer {
         func prep(_ i: CIImage) -> CIImage {
             var q = i.cropped(to: cr).transformed(by: .init(translationX: -cr.minX, y: -cr.minY))
             if pre < 0.999 {
-                q = pre < 0.5 ? q.applyingFilter("CILanczosScaleTransform", parameters: ["inputScale": pre, "inputAspectRatio": 1.0]) : q.clampedToExtent().transformed(by: .init(scaleX: pre, y: pre))
+                if pre < 0.5, plan.final { q = q.applyingFilter("CILanczosScaleTransform", parameters: ["inputScale": pre, "inputAspectRatio": 1.0]) } else {
+                    // En la vista previa se encoge a mitades: con vídeo 4K cuesta mucho menos y no deja dientes
+                    var k = pre; q = q.clampedToExtent()
+                    while k < 0.5 { q = q.transformed(by: .init(scaleX: 0.5, y: 0.5)).cropped(to: CGRect(x: -2, y: -2, width: cr.width * pre / k * 0.5 + 4, height: cr.height * pre / k * 0.5 + 4)).insertingIntermediate(cache: false); k *= 2 }
+                    q = q.transformed(by: .init(scaleX: k, y: k))
+                }
             }
             let r = CGRect(x: 0, y: 0, width: max(2, (cr.width * pre).rounded(.down)), height: max(2, (cr.height * pre).rounded(.down)))
             return q.cropped(to: r)
@@ -267,15 +283,26 @@ final class Renderer {
         return run("color_tonos", e, [i, b, CIVector(x: e.width, y: e.height), v("h", 0), v("h", 4), v("s", 0), v("s", 4), v("l", 0), v("l", 4), sp, md]) ?? i
     }
 
-    func adjust(_ i: CIImage, _ a: [String: Double], _ t: Double) -> CIImage {
+    /// Curvas de cinco puntos (cm, cr, cg, cb: cuánto se aparta cada punto de la recta) y rueda global
+    private func curvas(_ i: CIImage, _ a: [String: Double]) -> CIImage {
+        let ks = ["cm", "cr", "cg", "cb"]
+        guard (a["glS"] ?? 0) > 0.001 || ks.contains(where: { k in (0..<5).contains { (a["\(k)\($0)"] ?? 0) != 0 } }) else { return i }
+        func y(_ k: String, _ n: Int) -> Double { min(1, max(0, Double(n) / 4 + (a["\(k)\(n)"] ?? 0))) }
+        func v(_ k: String) -> CIVector { CIVector(x: y(k, 0), y: y(k, 1), z: y(k, 2), w: y(k, 3)) }
+        let e = i.extent, fin = CIVector(x: y("cm", 4), y: y("cr", 4), z: y("cg", 4), w: y("cb", 4))
+        return run("curvas", e, [i, CIVector(x: e.width, y: e.height), v("cm"), v("cr"), v("cg"), v("cb"), fin, CIVector(x: a["glT"] ?? 0, y: a["glS"] ?? 0, z: 0, w: 0)]) ?? i
+    }
+
+    func adjust(_ i0: CIImage, _ a: [String: Double], _ t: Double) -> CIImage {
         func g(_ k: String) -> Double { a[k] ?? 0 }
-        let e = i.extent
+        let e = i0.extent
+        let i = g("limpia") > 0.004 ? run("limpia", e, [i0, CIVector(x: e.width, y: e.height), g("limpia")]) ?? i0 : i0
         let b = g("claridad") != 0 ? blurred(i, Double(max(e.width, e.height)) * 0.025) : i
         let sz = CIVector(x: e.width, y: e.height)
         let o = run("ajuste", e, [i, b, sz, CIVector(x: g("expo"), y: g("contraste") * 0.7, z: g("luces"), w: g("sombras")),
                                  CIVector(x: g("blancos"), y: g("negros"), z: g("sat"), w: g("viveza")), CIVector(x: g("temp"), y: g("tinte"), z: g("fade"), w: g("vineta")),
                                  CIVector(x: g("nitidez"), y: g("claridad"), z: 0, w: t)]) ?? i
-        return medido(tonos(o, a), t, gran: g("grano") * 0.5, tam: 1.4, cro: 0.12, agl: 0)
+        return medido(curvas(tonos(o, a), a), t, gran: g("grano") * 0.5, tam: 1.4, cro: 0.12, agl: 0)
     }
 
     // MARK: Filtros

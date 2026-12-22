@@ -52,6 +52,25 @@ struct MediaPicker: UIViewControllerRepresentable {
     }
 }
 
+// MARK: - Selector de Archivos
+
+/// El del sistema, pidiendo una copia: funciona igual con la app instalada por Sideloadly y baja de iCloud lo que haga falta
+final class Archivos: NSObject, UIDocumentPickerDelegate {
+    private static var vivo: Archivos?
+    private let f: (URL) -> Void
+    private init(_ f: @escaping (URL) -> Void) { self.f = f }
+    @MainActor static func elegir(_ t: [UTType], _ f: @escaping (URL) -> Void) {
+        let v = UIDocumentPickerViewController(forOpeningContentTypes: t, asCopy: true), d = Archivos(f)
+        vivo = d; v.delegate = d; v.allowsMultipleSelection = false; v.shouldShowFileExtensions = true; v.overrideUserInterfaceStyle = .dark
+        let w = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        var top = (w.first { $0.isKeyWindow } ?? w.first)?.rootViewController
+        while let n = top?.presentedViewController, !n.isBeingDismissed { top = n }
+        top?.present(v, animated: true)
+    }
+    func documentPicker(_ c: UIDocumentPickerViewController, didPickDocumentsAt u: [URL]) { Self.vivo = nil; if let x = u.first { f(x) } }
+    func documentPickerWasCancelled(_ c: UIDocumentPickerViewController) { Self.vivo = nil }
+}
+
 // MARK: - Vista previa con gestos
 
 struct Preview: UIViewRepresentable {
@@ -177,16 +196,17 @@ struct SafeZones: View {
 struct Transport: View {
     @ObservedObject var m: EditorModel
     @ObservedObject var player: Player
+    let full: () -> Void
     var body: some View {
         ZStack {
             Ruler(time: player.time, pps: m.pps, dur: m.p.duration)
-                .mask(LinearGradient(stops: [.init(color: .clear, location: 0.22), .init(color: .black, location: 0.32), .init(color: .black, location: 0.68), .init(color: .clear, location: 0.78)], startPoint: .leading, endPoint: .trailing))
+                .mask(LinearGradient(stops: [.init(color: .clear, location: 0.27), .init(color: .black, location: 0.35), .init(color: .black, location: 0.62), .init(color: .clear, location: 0.68)], startPoint: .leading, endPoint: .trailing))
             VStack(spacing: 0) {
                 Text(clock(player.time)).foregroundStyle(.white)
                 Text(clock(m.p.duration)).foregroundStyle(.gray)
             }
             .font(.system(size: 11, weight: .semibold, design: .monospaced)).padding(.horizontal, 8).background(Color.ebg)
-            HStack(spacing: 4) {
+            HStack(spacing: 0) {
                 btn(player.playing ? "pause.fill" : "play.fill", player.playing ? "Pausa" : "Reproducir") { player.toggle() }
                 if m.canKf {
                     Button { m.toggleKf() } label: {
@@ -200,6 +220,7 @@ struct Transport: View {
                 Spacer()
                 btn("arrow.uturn.backward", "Deshacer", !m.undoStack.isEmpty) { m.undo() }
                 btn("arrow.uturn.forward", "Rehacer", !m.redoStack.isEmpty) { m.redo() }
+                btn("arrow.up.left.and.arrow.down.right", "Pantalla completa", m.p.duration > 0.05, full)
             }.padding(.horizontal, 8)
         }.frame(height: 40)
     }
@@ -233,7 +254,6 @@ struct EditorView: View {
     @StateObject var m: EditorModel
     @Environment(\.dismiss) var dismiss
     @State private var pick: Pick?
-    @State private var file = false
     @State private var export = false
     @State private var settings = false
     @State private var rename = false
@@ -247,29 +267,34 @@ struct EditorView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            top
+            if !full { top }
             GeometryReader { g in
-                let a = m.p.canvas.aspect, w = min(g.size.width - 24, g.size.height * a), s = CGSize(width: w, height: w / a)
+                // A pantalla completa los vídeos apaisados se tumban para llenar el iPhone
+                let a = m.p.canvas.aspect, tumba = full && a > 1.2, box = tumba ? CGSize(width: g.size.height, height: g.size.width) : g.size
+                let w = min(box.width - (full ? 0 : 24), box.height * a), s = CGSize(width: w, height: w / a)
                 ZStack {
-                    Color.ebg.contentShape(Rectangle()).onTapGesture { m.sel = nil }
-                    Preview(m: m).frame(width: s.width, height: s.height).clipShape(RoundedRectangle(cornerRadius: 6))
-                        .overlay { if let i = m.trimImage { Color.black.overlay { Image(uiImage: i).resizable().scaledToFit() } } }
-                    SelectionBox(m: m, player: m.player, size: s)
+                    (full ? Color.black : Color.ebg).contentShape(Rectangle()).onTapGesture { m.sel = nil }
+                    Preview(m: m).frame(width: s.width, height: s.height).clipShape(RoundedRectangle(cornerRadius: full ? 0 : 6)).allowsHitTesting(!full)
+                    if !full { SelectionBox(m: m, player: m.player, size: s) }
                     if m.picking || m.tapSubject { VStack { Text(m.picking ? "Toca el color que quieres quitar" : "Toca lo que quieres conservar").font(.footnote.weight(.semibold)).padding(10).background(.black.opacity(0.75), in: Capsule()).padding(.top, 10); Spacer() }.allowsHitTesting(false) }
                     if m.p.main.isEmpty && m.p.overlays.isEmpty && m.busy == nil {
                         Button { pick = .main } label: { VStack(spacing: 10) { Image(systemName: "plus").font(.system(size: 26, weight: .bold)); Text("Añadir vídeos o fotos").font(.subheadline.weight(.semibold)) }.foregroundStyle(.black).padding(22).background(.white, in: RoundedRectangle(cornerRadius: 16)) }
                     }
-                }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    if full { FullControls(m: m, player: m.player) { full = false } }
+                }.frame(width: box.width, height: box.height).rotationEffect(.degrees(tumba ? 90 : 0)).frame(width: g.size.width, height: g.size.height)
             }
-            if !m.typing { Transport(m: m, player: m.player) }
+            if full { EmptyView() } else {
+            if !m.typing, m.panel != .speed { Transport(m: m, player: m.player) { full = true; m.player.play() } }
             if let p = m.panel, !p.keepsTimeline {
-                PanelView(m: m, panel: p).frame(height: m.typing ? 104 : p.height).background(Color.panel, ignoresSafeAreaEdges: .bottom).clipShape(UnevenRoundedRectangle(topLeadingRadius: 16, topTrailingRadius: 16)).transition(.move(edge: .bottom))
+                PanelView(m: m, panel: p).id(p).frame(height: m.typing ? 104 : min(p.height, UIScreen.main.bounds.height * 0.52)).background(Color.panel, ignoresSafeAreaEdges: .bottom).clipShape(UnevenRoundedRectangle(topLeadingRadius: 16, topTrailingRadius: 16)).transition(.move(edge: .bottom))
             } else {
                 Timeline(model: m, onAdd: { pick = .main }).frame(height: 190)
-                if let p = m.panel { PanelView(m: m, panel: p).frame(height: p.height).background(Color.panel, ignoresSafeAreaEdges: .bottom) } else { Toolbar(m: m, pick: $pick, file: $file, crop: $crop, draw: $draw).frame(height: 62) }
+                if let p = m.panel { PanelView(m: m, panel: p).id(p).frame(height: p.height).background(Color.panel, ignoresSafeAreaEdges: .bottom) } else { Toolbar(m: m, pick: $pick, crop: $crop, draw: $draw).frame(height: 62) }
+            }
             }
         }
-        .background(Color.ebg.ignoresSafeArea())
+        .ignoresSafeArea(edges: full ? .all : [])
+        .background((full ? Color.black : Color.ebg).ignoresSafeArea())
         .animation(.snappy(duration: 0.22), value: m.panel)
         .preferredColorScheme(.dark).tint(.white)
         .overlay { if let b = m.busy { BusyView(text: b.text, k: b.k) { m.job?.cancel(); m.busy = nil } } }
@@ -285,7 +310,6 @@ struct EditorView: View {
                 }
             }.ignoresSafeArea()
         }
-        .fileImporter(isPresented: $file, allowedContentTypes: [.audio, .movie]) { if case .success(let u) = $0 { m.importAudio(u) } }
         .fullScreenCover(isPresented: $export) { ExportView(m: m) }
         .sheet(isPresented: $settings) { ProjectSettings(m: m).presentationDetents([.height(430)]).presentationBackground(Color.panel) }
         .fullScreenCover(isPresented: $crop) { CropView(m: m) }
@@ -299,7 +323,7 @@ struct EditorView: View {
             #endif
         }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
-        .statusBarHidden(false)
+        .statusBarHidden(full).persistentSystemOverlays(full ? .hidden : .automatic)
     }
 
     var top: some View {
@@ -314,6 +338,42 @@ struct EditorView: View {
             Button { settings = true } label: { Text(verbatim: m.p.res >= 2160 ? "4K" : m.p.res == 1440 ? "2K" : "\(m.p.res)p").font(.system(size: 15, weight: .bold)).frame(height: 40) }
             Button { m.player.pause(); export = true } label: { Text("Exportar").font(.system(size: 14, weight: .semibold)).padding(.horizontal, 13).frame(height: 33).background(Color.chip, in: RoundedRectangle(cornerRadius: 8)) }.disabled(m.p.duration < 0.1)
         }.foregroundStyle(.white).padding(.horizontal, 12).frame(height: 46)
+    }
+}
+
+/// Mandos de la pantalla completa: se esconden solos mientras se reproduce
+struct FullControls: View {
+    @ObservedObject var m: EditorModel
+    @ObservedObject var player: Player
+    let close: () -> Void
+    @State private var on = true
+    @State private var seguia = false
+    @State private var tick = 0
+    var body: some View {
+        ZStack {
+            Color.clear.contentShape(Rectangle()).onTapGesture { withAnimation(.easeOut(duration: 0.18)) { on.toggle() }; tick += 1 }
+            if on {
+                VStack {
+                    HStack { Spacer(); b("arrow.down.right.and.arrow.up.left", "Salir de pantalla completa", 17, close) }
+                    Spacer()
+                    HStack(spacing: 12) {
+                        b(player.playing ? "pause.fill" : "play.fill", player.playing ? "Pausa" : "Reproducir", 20) { player.toggle(); tick += 1 }
+                        Text(clock(player.time)).font(.system(size: 12, weight: .semibold).monospacedDigit())
+                        Slider(value: Binding(get: { min(player.time, m.p.duration) }, set: { player.seek($0) }), in: 0...max(0.1, m.p.duration)) { e in
+                            if e { seguia = player.playing } else if seguia { player.play() }
+                            tick += 1
+                        }.tint(.white).accessibilityLabel("Posición")
+                        Text(clock(m.p.duration)).font(.system(size: 12, weight: .semibold).monospacedDigit()).foregroundStyle(.white.opacity(0.7))
+                    }.padding(.trailing, 14).background(.black.opacity(0.45), in: Capsule())
+                }.padding(.horizontal, 18).padding(.vertical, 44).transition(.opacity)
+            }
+        }
+        .foregroundStyle(.white)
+        .task(id: "\(tick)\(player.playing)") { guard player.playing, on else { return }; try? await Task.sleep(nanoseconds: 2_200_000_000); if !Task.isCancelled, player.playing { withAnimation(.easeOut(duration: 0.3)) { on = false } } }
+        .onChange(of: player.playing) { _, p in if !p { on = true } }
+    }
+    func b(_ i: String, _ l: String, _ s: CGFloat, _ f: @escaping () -> Void) -> some View {
+        Button(action: f) { Image(systemName: i).font(.system(size: s, weight: .bold)).frame(width: 48, height: 48).background(.black.opacity(0.4), in: Circle()).contentShape(Circle()) }.buttonStyle(.plain).accessibilityLabel(l)
     }
 }
 
@@ -346,7 +406,6 @@ struct ToolButton: View {
 struct Toolbar: View {
     @ObservedObject var m: EditorModel
     @Binding var pick: EditorView.Pick?
-    @Binding var file: Bool
     @Binding var crop: Bool
     @Binding var draw: Bool
     var body: some View {
@@ -387,6 +446,7 @@ struct Toolbar: View {
         if v { ToolButton(icon: "gauge.with.needle", name: "Velocidad", on: c?.curve != nil || c?.speed != 1) { m.panel = .speed } }
         ToolButton(icon: "slider.horizontal.3", name: "Ajustar", on: !(c?.adjust.isEmpty ?? true)) { m.panel = .adjust }
         ToolButton(icon: "trash", name: "Eliminar") { m.delete() }
+        ToolButton(icon: "doc.on.doc", name: "Copiar ajustes") { m.copiado = m.clip; m.panel = .paste }
         ToolButton(icon: "camera.filters", name: "Filtros", on: c?.filter != nil) { m.panel = .filters }
         ToolButton(icon: "film", name: "Película", on: c?.fx.contains { PanelView.analog($0) } ?? false) { m.panel = .film }
         ToolButton(icon: "sparkles", name: "Efectos", on: c?.fx.contains { !PanelView.analog($0) } ?? false) { m.panel = .effects }

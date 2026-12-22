@@ -39,6 +39,9 @@ final class PreviewHub {
 
 final class Compositor: NSObject, AVVideoCompositing {
     private let q = DispatchQueue(label: "pips.compositor", qos: .userInteractive)
+    private let fin = DispatchQueue(label: "pips.compositor.fin", qos: .userInteractive)
+    private let huecos = DispatchSemaphore(value: 2)        // mientras la gráfica acaba uno, se prepara el siguiente
+    private var chico: (de: RenderPlan, k: Double, plan: RenderPlan)?
     private var cancelled = false
     var sourcePixelBufferAttributes: [String: Any]? = [
         kCVPixelBufferPixelFormatTypeKey as String: [kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, kCVPixelFormatType_32BGRA],
@@ -57,17 +60,60 @@ final class Compositor: NSObject, AVVideoCompositing {
                     r.finish(with: NSError(domain: "pips", code: 1)); return
                 }
                 let plan = i.box.plan, t = r.compositionTime.seconds
+                if !plan.final { self.vista(r, i, plan, t, out); return }
                 let img = Renderer.shared.frame(plan, at: t) { r.sourceFrame(byTrackID: $0) }
                 Renderer.shared.ctx.render(img, to: out, bounds: CGRect(origin: .zero, size: plan.size), colorSpace: nil)
-                if !plan.final, PreviewHub.shared.box === i.box {
-                    var s: [CMPersistentTrackID: CVPixelBuffer] = [:]
-                    for id in r.sourceTrackIDs { if let b = r.sourceFrame(byTrackID: id.int32Value) { s[id.int32Value] = b } }
-                    PreviewHub.shared.put(s, t)
-                    PreviewHub.shared.onFrame?(out, t)
-                }
                 r.finish(withComposedVideoFrame: out)
             }
         }
+    }
+    /// Vista previa: se pinta al tamaño que el iPhone aguante sin tirones y se amplía al final
+    private func vista(_ r: AVAsynchronousVideoCompositionRequest, _ i: Instr, _ plan: RenderPlan, _ t: Double, _ out: CVPixelBuffer) {
+        huecos.wait()
+        let t0 = CACurrentMediaTime(), k = Ritmo.shared.escala, R = CGRect(origin: .zero, size: plan.size)
+        var p = plan
+        if k < 0.99 { if let c = chico, c.de === plan, c.k == k { p = c.plan } else { p = plan.scaled(k); chico = (plan, k, p) } }
+        var img = Renderer.shared.frame(p, at: t) { r.sourceFrame(byTrackID: $0) }
+        if p !== plan { img = img.clampedToExtent().transformed(by: .init(scaleX: plan.size.width / p.size.width, y: plan.size.height / p.size.height)).cropped(to: R) }
+        let d = CIRenderDestination(pixelBuffer: out); d.colorSpace = nil
+        guard let task = try? Renderer.shared.ligero.startTask(toRender: img, from: R, to: d, at: .zero) else { huecos.signal(); r.finish(with: NSError(domain: "pips", code: 3)); return }
+        let cpu = CACurrentMediaTime() - t0, dur = i.timeRange.duration.seconds > 0 ? r.renderContext.videoComposition.frameDuration.seconds : 1 / 30.0
+        fin.async {
+            let info = try? task.waitUntilCompleted()
+            self.huecos.signal()
+            Ritmo.shared.mide(max(cpu, info?.kernelExecutionTime ?? 0), de: dur, plan)
+            if PreviewHub.shared.box === i.box {
+                var s: [CMPersistentTrackID: CVPixelBuffer] = [:]
+                for id in r.sourceTrackIDs { if let b = r.sourceFrame(byTrackID: id.int32Value) { s[id.int32Value] = b } }
+                PreviewHub.shared.put(s, t)
+                PreviewHub.shared.onFrame?(out, t)
+            }
+            r.finish(withComposedVideoFrame: out)
+        }
+    }
+}
+
+/// Decide a qué tamaño se pinta al reproducir. En pausa y al exportar siempre es el completo.
+final class Ritmo {
+    static let shared = Ritmo()
+    static let pasos = [1.0, 0.85, 0.7, 0.58, 0.48]
+    private let l = NSLock()
+    private var paso = 0, tope = 0, mal = 0, bien = 0, salta = 0
+    private weak var plan: RenderPlan?
+    private var on = false
+    /// Solo baja mientras se reproduce
+    var activo: Bool { get { l.lock(); defer { l.unlock() }; return on } set { l.lock(); on = newValue; mal = 0; bien = 0; salta = 2; l.unlock() } }
+    var escala: Double { l.lock(); defer { l.unlock() }; return on ? Self.pasos[paso] : 1 }
+    func mide(_ s: Double, de dur: Double, _ p: RenderPlan) {
+        l.lock(); defer { l.unlock() }
+        guard on else { return }
+        if plan !== p { plan = p; tope = 0; salta = 2 }       // los primeros fotogramas de un efecto nuevo siempre tardan más
+        if salta > 0 { salta -= 1; return }
+        let u = s / max(0.01, dur)
+        if u > 0.7 { mal += 1; bien = 0 } else { mal = 0; bien = u < 0.3 ? bien + 1 : 0 }
+        if mal >= (u > 1.5 ? 1 : 3), paso < Self.pasos.count - 1 { paso += u > 2 && paso < Self.pasos.count - 2 ? 2 : 1; tope = paso; mal = 0; salta = 2 }
+        else if bien >= 60, paso > tope { paso -= 1; bien = 0; salta = 2 }
+        else if bien >= 240, paso > 0 { paso -= 1; tope = 0; bien = 0; salta = 2 }
     }
 }
 
@@ -93,6 +139,7 @@ enum Builder {
         if let v, let r = try? await v.load(.timeRange) { vr = r }
         if let s, let r = try? await s.load(.timeRange) { ar = r }
         let r = Src(asset: a, video: v, audio: s, vr: vr, ar: ar)
+        guard !Task.isCancelled, v != nil || s != nil else { return r }     // a medio leer no se guarda: el clip se quedaría sin imagen
         lock.lock(); cache[url.path] = r; lock.unlock()
         return r
     }
@@ -248,7 +295,10 @@ final class Player: NSObject, ObservableObject {
     private var pool: CVPixelBufferPool?, poolSize = CGSize.zero
     private let rq = DispatchQueue(label: "pips.preview", qos: .userInteractive)
     private var endObs: NSObjectProtocol?
-    private var scrubEnd = 0.0
+    private var sucio = false               // hay cambios que lo ya preparado no tiene
+    private var hasta: Double?              // parar aquí (enseñar una transición o una animación)
+    /// Mientras se recorta un clip manda el dedo: se enseña el borde y se ignora lo demás
+    var borde = false
     var duration: Double { built?.box.plan.duration ?? 0 }
     var loopRange: ClosedRange<Double>?
 
@@ -257,38 +307,50 @@ final class Player: NSObject, ObservableObject {
         layer.videoGravity = .resizeAspect
         av.actionAtItemEnd = .pause
         av.automaticallyWaitsToMinimizeStalling = false
-        let l = CADisplayLink(target: self, selector: #selector(tick)); l.add(to: .main, forMode: .common); link = l
+        let l = CADisplayLink(target: self, selector: #selector(tick)); l.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60); l.add(to: .main, forMode: .common); link = l
         PreviewHub.shared.onFrame = { [weak self] pb, t in
-            DispatchQueue.main.async { guard let s = self, !s.playing else { return }; s.show(pb) }
+            DispatchQueue.main.async { guard let s = self, !s.playing, !s.borde else { return }; s.show(pb) }
         }
     }
     func close() { link?.invalidate(); link = nil; av.pause(); av.replaceCurrentItem(with: nil); PreviewHub.shared.onFrame = nil; PreviewHub.shared.clear() }
 
     func load(_ b: Built, at t: Double) {
         let was = playing
-        built = b; PreviewHub.shared.box = b.box
+        built = b; PreviewHub.shared.box = b.box; hasta = nil
         let i = AVPlayerItem(asset: b.comp)
         i.videoComposition = b.video; i.audioMix = b.mix; i.audioTimePitchAlgorithm = .spectral
         i.seekingWaitsForVideoCompositionRendering = true
         let o = AVPlayerItemVideoOutput(pixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
         i.add(o); output = o
         if let e = endObs { NotificationCenter.default.removeObserver(e) }
-        endObs = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: i, queue: .main) { [weak self] _ in self?.playing = false; self?.time = self?.duration ?? 0 }
+        endObs = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: i, queue: .main) { [weak self] _ in self?.playing = false; self?.hasta = nil; Ritmo.shared.activo = false; self?.time = self?.duration ?? 0 }
         av.replaceCurrentItem(with: i)
         seeking = false; wanted = nil
         let tt = min(max(0, t), b.box.plan.duration)
         time = tt
-        av.seek(to: T(min(tt, b.box.plan.duration - 0.02)), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
-            DispatchQueue.main.async { if was { self?.play() } }
+        av.seek(to: T(min(tt, b.box.plan.duration - 0.02)), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] ok in
+            DispatchQueue.main.async { if was, ok { self?.play() } }
         }
+        sucio = false
     }
     func unload() { built = nil; av.replaceCurrentItem(with: nil); PreviewHub.shared.clear(); layer.flushAndRemoveImage(); time = 0; playing = false }
 
     /// Cambios que no tocan el montaje (color, posición, texto, efectos): se repinta el fotograma en pausa
     func refresh(_ p: Project) {
         guard let b = built else { return }
-        let plan = b.box.plan.with(p); b.box.plan = plan
+        let plan = b.box.plan.with(p); b.box.plan = plan; sucio = true
         if !playing { redraw(plan) }
+    }
+    func repaint() { if let b = built, !playing { redraw(b.box.plan) } }
+    /// Borde de un clip mientras se recorta, con sus filtros y efectos puestos
+    func showEdge(_ q: Project, dir: URL, clip: String, _ im: CGImage, at t: Double, size: CGSize) {
+        let plan = RenderPlan(project: q, size: size, dir: dir, final: false)
+        plan.sueltas = [clip: CIImage(cgImage: im, options: [.colorSpace: NSNull()])]
+        rq.async { [weak self] in
+            guard let s = self, let pb = s.buffer(size) else { return }
+            autoreleasepool { Renderer.shared.ctx.render(Renderer.shared.frame(plan, at: t) { _ in nil }, to: pb, bounds: CGRect(origin: .zero, size: size), colorSpace: nil) }
+            DispatchQueue.main.async { if s.borde { s.show(pb) } }
+        }
     }
     private func redraw(_ plan: RenderPlan) {
         if drawing { again = plan; return }
@@ -301,7 +363,7 @@ final class Player: NSObject, ObservableObject {
                 if let pb = s.buffer(plan.size) {
                     let img = Renderer.shared.frame(plan, at: min(t, plan.duration - 0.001)) { src[$0] }
                     Renderer.shared.ctx.render(img, to: pb, bounds: CGRect(origin: .zero, size: plan.size), colorSpace: nil)
-                    DispatchQueue.main.async { if !s.playing { s.show(pb) } }
+                    DispatchQueue.main.async { if !s.playing, !s.borde { s.show(pb) } }
                 }
             }
             DispatchQueue.main.async {
@@ -311,7 +373,7 @@ final class Player: NSObject, ObservableObject {
         }
     }
     /// Al terminar un gesto: descarta lo que el reproductor tuviera ya preparado
-    func settle() { if let b = built, let i = av.currentItem { i.videoComposition = b.video.mutableCopy() as? AVMutableVideoComposition } }
+    func settle() { sucio = false; if let b = built, let i = av.currentItem { i.videoComposition = b.video.mutableCopy() as? AVMutableVideoComposition } }
 
     private func buffer(_ s: CGSize) -> CVPixelBuffer? {
         if pool == nil || poolSize != s {
@@ -349,30 +411,45 @@ final class Player: NSObject, ObservableObject {
         let t = o.itemTime(forHostTime: CACurrentMediaTime())
         if o.hasNewPixelBuffer(forItemTime: t), let pb = o.copyPixelBuffer(forItemTime: t, itemTimeForDisplay: nil) { show(pb) }
         let s = av.currentTime().seconds
-        if s.isFinite { time = min(duration, max(0, s)) }
+        if s.isFinite { let n = min(duration, max(0, s)); if abs(n - time) > 0.012 { time = n } }
+        if let h = hasta, time >= h { hasta = nil; pause(); return }
         if let r = loopRange, time >= r.upperBound { av.seek(to: T(r.lowerBound), toleranceBefore: .zero, toleranceAfter: .zero) }
     }
 
     func play(recording: Bool = false) {
         guard built != nil else { return }
-        settle()
+        if sucio { settle() }
         if !recording {
             try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
             try? AVAudioSession.sharedInstance().setActive(true)
         }
         if time >= duration - 0.06 { time = 0; av.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero) }
-        playing = true; av.play()
+        Ritmo.shared.activo = true; playing = true; av.play()
+    }
+    /// Reproduce solo un trozo y se para al final
+    func play(from a: Double, to b: Double) {
+        guard built != nil else { return }
+        if playing { av.pause(); playing = false }
+        if sucio { settle() }
+        wanted = nil; hasta = nil; time = min(max(0, a), duration)
+        av.seek(to: T(time), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] ok in
+            DispatchQueue.main.async { guard ok, let s = self else { return }; s.seeking = false; s.play(); s.hasta = min(b, s.duration - 0.05) }
+        }
     }
     func pause() {
+        hasta = nil
         guard playing else { return }
-        av.pause(); playing = false
+        let baja = Ritmo.shared.escala < 0.99
+        av.pause(); playing = false; Ritmo.shared.activo = false
         let fps = Double(built?.video.frameDuration.timescale ?? 30)
         seek((time * fps).rounded(.down) / fps)
+        if baja { settle() }        // en pausa, otra vez a tamaño completo
     }
     func toggle() { playing ? pause() : play() }
     /// Busca con el último valor pedido: al arrastrar no se acumulan peticiones
     func seek(_ t: Double) {
-        if playing { av.pause(); playing = false }
+        hasta = nil
+        if playing { av.pause(); playing = false; Ritmo.shared.activo = false }
         let x = min(max(0, t), duration)
         time = x; wanted = x
         guard !seeking else { return }

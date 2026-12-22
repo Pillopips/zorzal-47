@@ -9,17 +9,17 @@ extension Panel {
         case .effects, .layerEffects: return "Efectos"; case .film, .layerFilm: return "Película y cinta"; case .anim: return "Animación"; case .cutout: return "Quitar fondo"; case .chroma: return "Croma"; case .mask: return "Máscara"
         case .blend: return "Fusión"; case .opacity: return "Opacidad"; case .transition: return "Transición"; case .textEdit: return "Texto"; case .captions: return "Subtítulos automáticos"
         case .captionStyle: return "Subtítulos"; case .voice: return "Grabar voz"; case .voiceFX: return "Efecto de voz"; case .audio: return "Audio"; case .sfx: return "Efectos de sonido"
-        case .stickers: return "Stickers"; case .canvas: return "Formato y fondo"; case .beats: return "Ritmo"; case .kfEase: return "Curva del movimiento"; case .slip: return "Deslizar contenido"; case .marco: return "Marco del clip"; case .marcoTodo: return "Marco del vídeo"; case .tts: return "Leer en voz alta"
+        case .stickers: return "Stickers"; case .canvas: return "Formato y fondo"; case .beats: return "Ritmo"; case .kfEase: return "Curva del movimiento"; case .slip: return "Deslizar contenido"; case .marco: return "Marco del clip"; case .marcoTodo: return "Marco del vídeo"; case .tts: return "Leer en voz alta"; case .paste: return "Pasar ajustes"
         }
     }
     var height: CGFloat {
         switch self {
-        case .volume: return 196; case .opacity, .slip: return 112; case .kfEase, .beats: return 130; case .adjust, .layerAdjust: return 284; case .marco, .marcoTodo: return 330; case .filters, .layerFilters: return 346
-        case .effects, .layerEffects, .film, .layerFilm, .transition: return 366; case .speed: return 330; case .textEdit, .captionStyle: return 330; case .anim, .cutout, .chroma, .mask: return 270; case .captions: return 290
+        case .volume: return 196; case .opacity, .slip: return 112; case .kfEase, .beats: return 130; case .paste: return 190; case .adjust, .layerAdjust: return 400; case .marco, .marcoTodo: return 330; case .filters, .layerFilters: return 346
+        case .effects, .layerEffects, .film, .layerFilm, .transition: return 366; case .speed: return 430; case .textEdit, .captionStyle: return 330; case .anim, .cutout, .chroma, .mask: return 270; case .captions: return 290
         case .sfx, .stickers, .tts: return 330; default: return 230
         }
     }
-    var keepsTimeline: Bool { [.volume, .opacity, .slip, .kfEase, .beats].contains(self) }
+    var keepsTimeline: Bool { [.volume, .opacity, .slip, .kfEase, .beats, .paste].contains(self) }
     var showsTransport: Bool { true }
 }
 
@@ -76,9 +76,24 @@ final class Baker: ObservableObject {
     private let q = DispatchQueue(label: "pips.baker", qos: .userInitiated)
     private var base: CIImage?
     private var asked: Set<String> = [], queue: [(String, (CIImage) -> CIImage)] = [], started = false
-    @MainActor func setup(_ m: EditorModel) {
+    @MainActor func setup(_ m: EditorModel, _ panel: Panel) {
         guard !started else { return }; started = true
-        let p = m.p, d = m.dir, t = m.time
+        let d = m.dir, t = m.time, id = m.sel?.id; var q = m.p; q.texts = []
+        // Sin lo que ya lleva puesto de la misma familia: si no, cada miniatura saldría con el efecto dos veces
+        func limpia(_ c: inout Clip) {
+            guard c.id == id else { return }
+            switch panel {
+            case .film: c.fx.removeAll { Catalog.analog($0) }
+            case .effects: c.fx.removeAll { !Catalog.analog($0) }
+            case .filters: c.filter = nil
+            case .marco: c.marco = nil
+            default: break
+            }
+        }
+        for i in q.main.indices { limpia(&q.main[i]) }; for i in q.overlays.indices { limpia(&q.overlays[i]) }
+        if [.layerFilm, .layerEffects, .layerFilters].contains(panel) { q.layers.removeAll { $0.id == id } } else { q.layers = [] }
+        q.marco = nil
+        let p = q
         Task {
             let u = await EditorModel.still(p, dir: d, at: t, short: 220)
             self.base = await Task.detached { () -> CIImage in
@@ -125,24 +140,35 @@ struct PanelView: View {
     let panel: Panel
     @StateObject private var baker = Baker()
     @State private var allOn = false
+    @State private var guarda = false
+    @State private var nombre = ""
+    private var esAjustes: Bool { panel == .adjust || panel == .layerAdjust }
     var body: some View {
         VStack(spacing: 6) {
-            ZStack {
-                Text(panel.title).font(.system(size: 14, weight: .bold))
+            if panel != .speed { ZStack {
+                Text(esAjustes ? "" : panel.title).font(.system(size: 14, weight: .bold))
                 HStack {
-                    if let f = applyAll { Button { f(); allOn = true; m.haptic.selectionChanged() } label: { HStack(spacing: 6) { Image(systemName: allOn ? "checkmark.circle.fill" : "circle"); Text("En todos") }.font(.system(size: 12, weight: .medium)).foregroundStyle(.gray) } }
+                    if let f = applyAll { Button { f(); allOn = true; m.haptic.selectionChanged() } label: { HStack(spacing: 6) { Image(systemName: allOn ? "checkmark.circle.fill" : "circle"); Text(esAjustes ? "Aplicar a todos" : "En todos") }.font(.system(size: 12, weight: .semibold)).foregroundStyle(.gray) } }
+                    if esAjustes {
+                        Button { nombre = "Ajuste \(Guardados.shared.todos.count + 1)"; guarda = true } label: { HStack(spacing: 6) { Image(systemName: "bookmark"); Text("Guardar ajuste") }.font(.system(size: 12, weight: .semibold)).foregroundStyle(.gray).opacity(m.ajustes.isEmpty ? 0.45 : 1) }.disabled(m.ajustes.isEmpty).padding(.leading, applyAll == nil ? 0 : 12)
+                    }
                     Spacer()
                     Button { m.panel = nil; m.picking = false; m.tapSubject = false } label: { Image(systemName: "checkmark").font(.system(size: 17, weight: .heavy)).frame(width: 44, height: 36) }.accessibilityLabel("Hecho")
                 }
-            }.padding(.leading, 16).padding(.trailing, 6).padding(.top, 6)
+            }.padding(.leading, 16).padding(.trailing, 6).padding(.top, 6) }
             content
             Spacer(minLength: 0)
         }
         .foregroundStyle(.white)
-        .onAppear { baker.setup(m) }
+        .onAppear { baker.setup(m, panel) }
+        .alert("Guardar ajuste", isPresented: $guarda) {
+            TextField("Nombre", text: $nombre)
+            Button("Guardar") { Guardados.shared.todos.insert(.init(name: nombre.isEmpty ? "Ajuste" : nombre, v: m.ajustes), at: 0); m.toast = "Guardado. Lo tienes en la pestaña del marcador" }
+            Button("Cancelar", role: .cancel) {}
+        }
         .onChange(of: m.p) { _, _ in if allOn { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { allOn = false } } }
     }
-    static func analog(_ f: FXUse) -> Bool { Catalog.fxDef(f.id).map { Catalog.filmCats.contains($0.cat) } ?? false }
+    static func analog(_ f: FXUse) -> Bool { Catalog.analog(f) }
     /// «Aplicar a todos los clips» donde tiene sentido
     var applyAll: (() -> Void)? {
         guard let c = m.clip, m.p.main.count > 1, case .overlay? = m.sel else {
@@ -164,9 +190,9 @@ struct PanelView: View {
     @ViewBuilder var content: some View {
         switch panel {
         case .volume: VolumePanel(m: m)
-        case .speed: SpeedPanel(m: m)
-        case .adjust: AdjustPanel(values: m.clip?.adjust ?? [:]) { k, v in m.editClip("aj" + k) { if v == 0 { $0.adjust[k] = nil } else { $0.adjust[k] = v } } } reset: { m.editClip { $0.adjust = [:] } }
-        case .layerAdjust: AdjustPanel(values: m.layerFX?.adjust ?? [:]) { k, v in m.editLayer("aj" + k) { if v == 0 { $0.adjust[k] = nil } else { $0.adjust[k] = v } } } reset: { m.editLayer { $0.adjust = [:] } }
+        case .speed: SpeedPanel(m: m, player: m.player).id(m.sel)
+        case .paste: PastePanel(m: m)
+        case .adjust, .layerAdjust: AdjustPanel(m: m)
         case .filters: FilterPanel(baker: baker, on: m.clip?.filter) { f, k in m.editClip(k) { $0.filter = f } }
         case .layerFilters: FilterPanel(baker: baker, on: m.layerFX?.filter) { f, k in
             if m.layerFX != nil { if let f { m.editLayer(k) { $0.filter = f } } else { m.delete() } } else if let f { m.addLayer(LayerFX(kind: "filtro", filter: f)) } }
@@ -231,39 +257,96 @@ struct VolumePanel: View {
     }
 }
 
+/// Como en Edits: la curva ocupa el panel, la línea blanca se arrastra para moverse por el clip y un botón pone o quita puntos
 struct SpeedPanel: View {
     @ObservedObject var m: EditorModel
+    @ObservedObject var player: Player
     @State private var tab = 0
     @State private var draft: Double?
     @State private var pts: [SpeedPoint]?
+    @State private var lista = false        // eligiendo plantilla
     var body: some View {
-        let isClip = m.clip != nil, c = m.clip, v = draft ?? (c?.speed ?? m.audio?.speed ?? 1)
+        let isClip = m.clip != nil, c = m.clip, editing = isClip && tab == 1 && c?.curve != nil && !lista
         VStack(spacing: 10) {
-            if isClip { Picker("", selection: $tab) { Text("Normal").tag(0); Text("Curva").tag(1) }.pickerStyle(.segmented).padding(.horizontal, 60).colorScheme(.dark) }
-            if tab == 0 || !isClip {
-                Text(String(format: v < 10 ? "%.2g×" : "%.0f×", v)).font(.system(size: 30, weight: .heavy).monospacedDigit())
-                Slider(value: Binding(get: { log10(v) }, set: { x in var n = pow(10, x); for s in [0.25, 0.5, 1, 2, 3, 5, 10] where abs(log10(s) - x) < 0.03 { n = s }; draft = n }), in: -1...(isClip ? 2 : 1)) { e in if !e, let n = draft { set(n); draft = nil } }.padding(.horizontal, 24)
-                HStack(spacing: 8) { ForEach([0.3, 0.5, 1, 1.5, 2, 3, 5, 10], id: \.self) { s in Button { set(s) } label: { Text(String(format: "%g×", s)).font(.system(size: 13, weight: .bold)).frame(maxWidth: .infinity).frame(height: 34).background(abs(v - s) < 0.01 ? Color.white : .chip, in: Capsule()).foregroundStyle(abs(v - s) < 0.01 ? .black : .white) } } }.padding(.horizontal, 14).buttonStyle(.plain)
-                Toggle("Mantener el tono de voz", isOn: Binding(get: { c?.keepPitch ?? m.audio?.keepPitch ?? true }, set: { v in if isClip { m.editClip { $0.keepPitch = v } } else { m.editAudio { $0.keepPitch = v } } })).font(.system(size: 13, weight: .medium)).tint(Color.acc).padding(.horizontal, 20)
-                if let r = m.selRange { Text("Dura \(String(format: "%.1f", r.1)) s").font(.footnote).foregroundStyle(.gray) }
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) {
-                    curveChip("Sin curva", nil, c?.curve == nil) { m.editClip { $0.curve = nil; $0.curveName = nil } }
-                    ForEach(SpeedMap.presets, id: \.0) { p in curveChip(p.1, p.2, c?.curveName == p.0) { m.editClip { $0.curve = p.2; $0.curveName = p.0 } } }
-                }.padding(.horizontal, 14) }.frame(height: 72)
-                if let cv = pts ?? c?.curve {
-                    CurveEditor(pts: cv, head: head(c), change: { pts = $0 }, commit: { p in m.editClip { $0.curve = p }; pts = nil }).frame(height: 128).padding(.horizontal, 16)
-                } else { Text("Elige una curva y mueve sus puntos").font(.footnote).foregroundStyle(.gray).frame(height: 100) }
+            header(c)
+            if editing, let c, let cv = pts ?? c.curve { curva(c, cv) } else {
+                if isClip { Picker("", selection: $tab) { Text("Normal").tag(0); Text("Curva").tag(1) }.pickerStyle(.segmented).padding(.horizontal, 60).colorScheme(.dark) }
+                if tab == 0 || !isClip { normal(c) } else { plantillas(c) }
             }
         }.onAppear { if m.clip?.curve != nil { tab = 1 } }
     }
-    func head(_ c: Clip?) -> Double { guard let c else { return 0 }; return (SpeedMap.source(c, m.localT) - c.srcStart) / max(0.01, c.srcDur) }
+    func header(_ c: Clip?) -> some View {
+        ZStack {
+            if let c, c.media.kind == .video, let cv = pts ?? c.curve {
+                HStack(spacing: 7) { Text("Duración: \(seg(c.srcDur))").foregroundStyle(.gray); Image(systemName: "arrow.right").font(.system(size: 10, weight: .heavy)).foregroundStyle(Color.acc); Text(seg(c.srcDur * SpeedMap.meanInverse(cv))) }
+            } else if let c { HStack(spacing: 7) { Text("Duración: \(seg(c.srcDur))").foregroundStyle(.gray); Image(systemName: "arrow.right").font(.system(size: 10, weight: .heavy)).foregroundStyle(Color.acc); Text(seg(c.srcDur / max(0.05, draft ?? c.speed))) } }
+            else { Text("Velocidad").font(.system(size: 14, weight: .bold)) }
+            HStack {
+                Button { play() } label: { Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.system(size: 19, weight: .bold)).frame(width: 48, height: 40) }.accessibilityLabel(player.playing ? "Pausa" : "Reproducir")
+                Spacer()
+                Button { m.panel = nil } label: { Image(systemName: "checkmark").font(.system(size: 18, weight: .heavy)).frame(width: 48, height: 40) }.accessibilityLabel("Hecho")
+            }
+        }.font(.system(size: 13, weight: .semibold).monospacedDigit()).padding(.horizontal, 8).padding(.top, 8)
+    }
+    func seg(_ d: Double) -> String { String(format: "%.1f s", d).replacingOccurrences(of: ".", with: ",") }
+    /// Solo el clip elegido, desde donde esté la línea
+    func play() {
+        if player.playing { player.pause(); return }
+        guard let r = m.selRange else { return }
+        let t = player.time; player.play(from: t < r.0 - 0.01 || t > r.0 + r.1 - 0.15 ? r.0 : t, to: r.0 + r.1)
+    }
+
+    // MARK: Velocidad fija
+    func normal(_ c: Clip?) -> some View {
+        let v = draft ?? (c?.speed ?? m.audio?.speed ?? 1), isClip = c != nil
+        return VStack(spacing: 14) {
+            Text(String(format: v < 10 ? "%.2g×" : "%.0f×", v)).font(.system(size: 34, weight: .heavy).monospacedDigit()).padding(.top, 6)
+            Slider(value: Binding(get: { log10(v) }, set: { x in var n = pow(10, x); for s in [0.25, 0.5, 1, 2, 3, 5, 10] where abs(log10(s) - x) < 0.03 { n = s }; if n == 1, draft != 1 { m.haptic.selectionChanged() }; draft = n }), in: -1...(isClip ? 2 : 1)) { e in if !e, let n = draft { set(n); draft = nil } }.padding(.horizontal, 24)
+            HStack(spacing: 8) { ForEach([0.3, 0.5, 1, 1.5, 2, 3, 5, 10], id: \.self) { s in Button { set(s) } label: { Text(String(format: "%g×", s)).font(.system(size: 13, weight: .bold)).frame(maxWidth: .infinity).frame(height: 36).background(abs(v - s) < 0.01 ? Color.white : .chip, in: Capsule()).foregroundStyle(abs(v - s) < 0.01 ? .black : .white) } } }.padding(.horizontal, 14).buttonStyle(.plain)
+            Toggle("Mantener el tono de voz", isOn: Binding(get: { c?.keepPitch ?? m.audio?.keepPitch ?? true }, set: { v in if isClip { m.editClip { $0.keepPitch = v } } else { m.editAudio { $0.keepPitch = v } } })).font(.system(size: 14, weight: .medium)).tint(Color.acc).padding(.horizontal, 20)
+        }
+    }
     func set(_ s: Double) { if m.clip != nil { m.editClip { $0.speed = s; $0.curve = nil; $0.curveName = nil } } else { m.editAudio { $0.speed = s } } }
-    func curveChip(_ n: String, _ p: [SpeedPoint]?, _ on: Bool, _ f: @escaping () -> Void) -> some View {
-        Button(action: f) { VStack(spacing: 4) {
-            CurveShape(pts: p ?? [.init(x: 0, v: 1), .init(x: 1, v: 1)]).stroke(on ? Color.black : .acc, style: .init(lineWidth: 2, lineCap: .round)).padding(7).frame(width: 62, height: 44).background(on ? Color.white : .chip, in: RoundedRectangle(cornerRadius: 9))
-            Text(n).font(.system(size: 10, weight: .semibold)).foregroundStyle(on ? .white : .gray)
-        } }.buttonStyle(.plain)
+
+    // MARK: Plantillas: solo se ven hasta que eliges una
+    func plantillas(_ c: Clip?) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 12) {
+            chip("Sin curva", nil, c?.curve == nil) { m.editClip { $0.curve = nil; $0.curveName = nil } }
+            ForEach(SpeedMap.presets, id: \.0) { p in chip(p.1, p.2, c?.curveName == p.0) { m.editClip { $0.curve = p.2; $0.curveName = p.0 }; pts = nil; lista = false; m.haptic.selectionChanged() } }
+        }.padding(.horizontal, 16).padding(.top, 4)
+    }
+    func chip(_ n: String, _ p: [SpeedPoint]?, _ on: Bool, _ f: @escaping () -> Void) -> some View {
+        Button(action: f) { VStack(spacing: 5) {
+            CurveShape(pts: p ?? [.init(x: 0, v: 1), .init(x: 1, v: 1)]).stroke(on ? Color.black : .acc, style: .init(lineWidth: 2.5, lineCap: .round)).padding(9).frame(maxWidth: .infinity).frame(height: 56).background(on ? Color.white : .chip, in: RoundedRectangle(cornerRadius: 10))
+            Text(n).font(.system(size: 11, weight: .semibold)).foregroundStyle(on ? .white : .gray).lineLimit(1).minimumScaleFactor(0.8)
+        } }.buttonStyle(.plain).accessibilityLabel(n)
+    }
+
+    // MARK: Curva
+    func cabeza(_ c: Clip) -> Double { min(1, max(0, (SpeedMap.source(c, m.localT) - c.srcStart) / max(0.01, c.srcDur))) }
+    func ir(_ c: Clip, _ x: Double) { if let r = m.selRange { player.seek(r.0 + min(max(0, r.1 - 0.02), SpeedMap.out(c, c.srcStart + x * c.srcDur))) } }
+    func curva(_ c: Clip, _ cv: [SpeedPoint]) -> some View {
+        let h = cabeza(c), cerca = cv.indices.first { abs(cv[$0].x - h) < 0.022 }, punta = cerca == 0 || cerca == cv.count - 1
+        return VStack(spacing: 10) {
+            CurveEditor(pts: cv, head: h, haptic: { m.haptic.selectionChanged() }, scrub: { ir(c, $0) }, change: { pts = $0 }, commit: { cambia($0, en: $1) }).padding(.horizontal, 30)
+            Button {
+                var p = cv
+                if let i = cerca { p.remove(at: i) } else { p.insert(SpeedPoint(x: h, v: SpeedMap.value(cv, h)), at: p.firstIndex { $0.x > h } ?? p.count) }
+                m.haptic.selectionChanged(); cambia(p, en: h)
+            } label: { Label(cerca == nil ? "Añadir punto" : "Quitar punto", systemImage: cerca == nil ? "plus" : "minus").font(.system(size: 15, weight: .bold)).frame(maxWidth: .infinity).frame(height: 44).background(Color.chip, in: RoundedRectangle(cornerRadius: 12)).opacity(punta ? 0.35 : 1) }.disabled(punta).padding(.horizontal, 20)
+            HStack {
+                Button { if let p = SpeedMap.presets.first(where: { $0.0 == c.curveName }) ?? SpeedMap.presets.last { cambia(p.2, en: h) } } label: { Label("Restablecer curva", systemImage: "arrow.counterclockwise") }
+                Spacer()
+                Button { lista = true } label: { Label("Plantillas", systemImage: "square.grid.2x2") }
+            }.font(.system(size: 13, weight: .semibold)).padding(.horizontal, 26).frame(height: 30).padding(.bottom, 6)
+        }.buttonStyle(.plain)
+    }
+    /// Guarda la curva sin perder de vista el fotograma que se estaba mirando
+    func cambia(_ p: [SpeedPoint], en x: Double) {
+        pts = nil
+        m.editClip { $0.curve = p }
+        guard let c = m.clip, let r = m.selRange else { return }
+        player.time = r.0 + min(max(0, r.1 - 0.02), SpeedMap.out(c, c.srcStart + x * c.srcDur))
     }
 }
 struct CurveShape: Shape {
@@ -271,130 +354,328 @@ struct CurveShape: Shape {
     static func y(_ v: Double) -> Double { 0.5 - log10(min(10, max(0.1, v))) / 2 }
     func path(in r: CGRect) -> Path {
         var p = Path()
-        for i in 0...60 { let x = Double(i) / 60, q = CGPoint(x: r.minX + r.width * x, y: r.minY + r.height * Self.y(SpeedMap.value(pts, x))); i == 0 ? p.move(to: q) : p.addLine(to: q) }
+        for i in 0...90 { let x = Double(i) / 90, q = CGPoint(x: r.minX + r.width * x, y: r.minY + r.height * Self.y(SpeedMap.value(pts, x))); i == 0 ? p.move(to: q) : p.addLine(to: q) }
         return p
     }
 }
 struct CurveEditor: View {
-    let pts: [SpeedPoint], head: Double; let change: ([SpeedPoint]) -> Void, commit: ([SpeedPoint]) -> Void
+    let pts: [SpeedPoint], head: Double
+    let haptic: () -> Void, scrub: (Double) -> Void, change: ([SpeedPoint]) -> Void, commit: ([SpeedPoint], Double) -> Void
     @State private var held: Int?
+    @State private var from: SpeedPoint?       // el punto al cogerlo; nil: se está moviendo la línea
+    @State private var head0 = 0.0
+    @State private var on = false
+    @State private var iman = false
+    private func globo(_ y: Double) -> Double { y < 44 ? y + 34 : y - 34 }
     var body: some View {
         GeometryReader { g in
-            let s = g.size
+            let W = Double(g.size.width), H = Double(g.size.height)
             ZStack {
-                RoundedRectangle(cornerRadius: 10).fill(Color.ebg)
+                Rectangle().stroke(.white.opacity(0.1), lineWidth: 1.5)
+                ForEach([0.25, 0.5, 0.75], id: \.self) { y in
+                    Path { p in p.move(to: .init(x: 0, y: H * y)); p.addLine(to: .init(x: W, y: H * y)) }.stroke(.white.opacity(y == 0.5 ? 0.3 : 0.12), style: .init(lineWidth: 1.5, dash: [3, 3]))
+                }
                 ForEach([10.0, 1, 0.1], id: \.self) { v in
-                    Path { p in let y = s.height * CurveShape.y(v); p.move(to: .init(x: 0, y: y)); p.addLine(to: .init(x: s.width, y: y)) }.stroke(.white.opacity(v == 1 ? 0.25 : 0.08), style: .init(lineWidth: 1, dash: [4, 4]))
-                    Text(String(format: "%g×", v)).font(.system(size: 9, weight: .semibold)).foregroundStyle(.gray).position(x: 16, y: min(s.height - 8, max(8, s.height * CurveShape.y(v) + (v == 0.1 ? -8 : 8))))
+                    Text(String(format: "%g×", v)).font(.system(size: 10, weight: .semibold, design: .monospaced)).foregroundStyle(.white.opacity(v == 1 ? 0.55 : 0.35)).frame(width: 40, alignment: .leading).position(x: 28, y: v == 10 ? 13 : v == 1 ? H / 2 - 24 : H - 13)
                 }
-                CurveShape(pts: pts).stroke(Color.acc, style: .init(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
-                Rectangle().fill(.white.opacity(0.7)).frame(width: 1.5).position(x: s.width * head, y: s.height / 2)
+                CurveShape(pts: pts).stroke(Color.acc, style: .init(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                Capsule().fill(.white.opacity(0.85)).frame(width: 4, height: H + 20).position(x: W * head, y: H / 2)
                 ForEach(pts.indices, id: \.self) { i in
-                    Circle().fill(held == i ? Color.acc : .white).frame(width: held == i ? 20 : 14).position(x: s.width * pts[i].x, y: s.height * CurveShape.y(pts[i].v))
+                    let lleno = held == i || held == nil && abs(pts[i].x - head) < 0.022
+                    Circle().fill(lleno ? Color.white : Color.panel).overlay { Circle().strokeBorder(.white, lineWidth: 6) }.frame(width: held == i ? 28 : 23).position(x: W * pts[i].x, y: H * CurveShape.y(pts[i].v))
                 }
-                if let h = held, pts.indices.contains(h) { Text(String(format: "%.1f×", pts[h].v)).font(.system(size: 13, weight: .heavy)).padding(5).background(.black.opacity(0.7), in: Capsule()).position(x: s.width / 2, y: 14) }
+                if let h = held, pts.indices.contains(h) { Text(String(format: pts[h].v == 1 ? "1×" : "%.2g×", pts[h].v)).font(.system(size: 14, weight: .heavy).monospacedDigit()).foregroundStyle(.black).padding(.horizontal, 9).padding(.vertical, 4).background(iman ? Color.acc : .white, in: Capsule()).position(x: min(W - 24, max(24, W * pts[h].x)), y: globo(H * CurveShape.y(pts[h].v))) }
             }
-            .contentShape(Rectangle())
+            .contentShape(Rectangle().inset(by: -26))
             .gesture(DragGesture(minimumDistance: 0).onChanged { e in
-                var p = pts
-                if held == nil {
-                    let i = p.indices.min { abs(p[$0].x * s.width - e.startLocation.x) < abs(p[$1].x * s.width - e.startLocation.x) }!
-                    if abs(p[i].x * s.width - e.startLocation.x) < 24 { held = i } else {   // en un hueco: punto nuevo
-                        let x = e.startLocation.x / s.width; let n = SpeedPoint(x: x, v: SpeedMap.value(p, x)); let k = p.firstIndex { $0.x > x } ?? p.count; p.insert(n, at: k); held = k
-                    }
+                if !on {      // se coge el punto que esté bajo el dedo; si no hay ninguno, se mueve la línea
+                    on = true; head0 = head; iman = false
+                    let sx = Double(e.startLocation.x), sy = Double(e.startLocation.y)
+                    func d(_ i: Int) -> Double { let dx = pts[i].x * W - sx, dy = H * CurveShape.y(pts[i].v) - sy; return (dx * dx + dy * dy).squareRoot() }
+                    if let i = pts.indices.min(by: { d($0) < d($1) }), d(i) < 30 { held = i; from = pts[i]; iman = pts[i].v == 1; haptic(); scrub(pts[i].x) } else { held = nil; from = nil }
                 }
-                guard let i = held, p.indices.contains(i) else { return }
-                p[i].v = min(10, max(0.1, pow(10, (0.5 - e.location.y / s.height) * 2)))
-                if i > 0 && i < p.count - 1 { p[i].x = min(p[i + 1].x - 0.03, max(p[i - 1].x + 0.03, e.location.x / s.width)) }
-                change(p)
-            }.onEnded { e in
+                guard let i = held, let f = from, pts.indices.contains(i) else {
+                    let cerca = abs(Double(e.startLocation.x) - head0 * W) < 34
+                    var x: Double = cerca ? head0 + Double(e.translation.width) / W : Double(e.location.x) / W, pega = false
+                    x = min(1, max(0, x))
+                    if let q = pts.first(where: { abs($0.x - x) * W < 7 }) { x = q.x; pega = true }
+                    if pega != iman { iman = pega; if pega { haptic() } }
+                    scrub(x); return
+                }
+                guard hypot(e.translation.width, e.translation.height) > 3 else { return }
                 var p = pts
-                if let i = held, i > 0, i < p.count - 1, e.location.y < -30 || e.location.y > s.height + 30 { p.remove(at: i) }   // sacarlo fuera lo borra
-                held = nil; commit(p)
+                let dy = Double(e.translation.height) / H * 2, lv: Double = min(1, max(-1, log10(f.v) - dy)), uno = abs(lv) < 0.055     // se ancla al llegar a 1×
+                p[i].v = uno ? 1 : pow(10, lv)
+                if uno != iman { iman = uno; if uno { haptic() } }
+                if i > 0 && i < p.count - 1 { let nx: Double = f.x + Double(e.translation.width) / W; p[i].x = min(p[i + 1].x - 0.03, max(p[i - 1].x + 0.03, nx)) }
+                change(p)
+            }.onEnded { _ in
+                let i = held; held = nil; on = false
+                if let i, let f = from, pts.indices.contains(i), pts[i] != f { commit(pts, pts[i].x) }
+                from = nil; iman = false
             })
         }
     }
 }
 
-struct AdjustPanel: View {
-    let values: [String: Double]; let set: (String, Double) -> Void, reset: () -> Void
-    @State private var id = "expo"
-    @State private var tab = 0
-    @State private var band = 1
-    @State private var zona = 0
-    init(values: [String: Double], set: @escaping (String, Double) -> Void, reset: @escaping () -> Void) { self.values = values; self.set = set; self.reset = reset }
+/// Elegir de qué clip pasar los ajustes a otros
+struct PastePanel: View {
+    @ObservedObject var m: EditorModel
+    @State private var on: Set<EditorModel.Grupo> = []
     var body: some View {
-        Chips(items: [(0, "Luz y color"), (1, "Por tonos"), (2, "Piel"), (3, "Dividido")], on: tab) { tab = $0 }
-        switch tab {
-        case 1: tones
-        case 2: skin
-        case 3: split
-        default: basic
-        }
+        let same = m.clip == nil || m.clip?.id == m.copiado?.id
+        VStack(spacing: 10) {
+            ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) { ForEach(EditorModel.Grupo.allCases, id: \.self) { g in
+                let s = on.contains(g)
+                Button { if s { on.remove(g) } else { on.insert(g) } } label: { HStack(spacing: 5) { if s { Image(systemName: "checkmark").font(.system(size: 10, weight: .heavy)) }; Text(g.rawValue) }.font(.system(size: 13, weight: .semibold)).foregroundStyle(s ? .black : .white).padding(.horizontal, 13).frame(height: 32).background(s ? Color.white : .chip, in: Capsule()) }.buttonStyle(.plain)
+            } }.padding(.horizontal, 16) }
+            HStack(spacing: 10) {
+                boton(same ? "Elige otro clip" : "Pegar en este clip", !same && !on.isEmpty, true) { m.paste(on, all: false) }
+                boton("Pegar en todos", !on.isEmpty && m.p.main.count > 1, false) { m.paste(on, all: true) }
+            }.padding(.horizontal, 16)
+            Text(same ? "Ajustes copiados. Toca en la línea el clip al que quieres pasarlos." : "Puedes seguir tocando clips y pegando.").font(.footnote).foregroundStyle(.gray)
+        }.onAppear { if let c = m.copiado { on = Set(EditorModel.Grupo.allCases.filter { ![.encuadre, .velocidad, .volumen].contains($0) && $0.tiene(c) }) } }
     }
-    func val(_ k: String, _ d: Double = 0) -> Double { values[k] ?? d }
-    @ViewBuilder var skin: some View {
-        HueRow(name: "Tono de piel", value: val("piel"), range: -1...1, colors: [Color(red: 0.93, green: 0.6, blue: 0.72), Color(red: 0.88, green: 0.68, blue: 0.56), Color(red: 0.87, green: 0.73, blue: 0.42)], reset: 0) { set("piel", $0) }.padding(.top, 10)
-        Row(name: "Alcance", value: val("pielA", 0.5), range: 0.01...1, reset: 0.5) { set("pielA", $0) }
-        Text("Gira solo el color de la piel: hacia rosa o hacia dorado").font(.footnote).foregroundStyle(.gray).padding(.top, 6)
-    }
-    func zoneColor(_ i: Int) -> Color { let q = Catalog.split[i]; return val(q.2) > 0 ? Color(hue: val(q.1, q.3), saturation: 0.85, brightness: 0.95) : Color.gray.opacity(0.5) }
-    @ViewBuilder var split: some View {
-        let z = Catalog.split[zona]
-        HStack(spacing: 8) { ForEach(0..<3, id: \.self) { i in
-            Button { zona = i } label: {
-                HStack(spacing: 7) { Circle().fill(zoneColor(i)).frame(width: 11, height: 11); Text(Catalog.split[i].0) }
-                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(zona == i ? .black : .white).frame(maxWidth: .infinity).frame(height: 36)
-                    .background(zona == i ? Color.white : .chip, in: RoundedRectangle(cornerRadius: 10))
-            }.buttonStyle(.plain)
-        } }.padding(.horizontal, 16).padding(.top, 8)
-        HueRow(name: "Tono", value: val(z.1, z.3), range: 0.002...0.998, colors: (0...12).map { Color(hue: Double($0) / 12, saturation: 0.85, brightness: 0.95) }, show: { "\(Int($0 * 360))°" }) { set(z.1, $0) }
-        Row(name: "Intensidad", value: val(z.2), reset: 0) { set(z.2, $0) }
-    }
-    func dot(_ i: Int) -> some View {
-        let c = Color(hue: Catalog.bands[i].1 / 360, saturation: 0.8, brightness: 0.95), used = val("h\(i)") != 0 || val("s\(i)") != 0 || val("l\(i)") != 0
-        return Button { band = i } label: {
-            VStack(spacing: 5) {
-                Circle().fill(c).frame(width: 28, height: 28).overlay { if band == i { Circle().stroke(.white, lineWidth: 2.5).padding(-4) } }
-                Circle().fill(used ? Color.white : .clear).frame(width: 4, height: 4)
-            }.frame(maxWidth: .infinity).frame(height: 48).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel(Catalog.bands[i].0)
-    }
-    @ViewBuilder var tones: some View {
-        HStack(spacing: 0) { ForEach(0..<8, id: \.self) { dot($0) } }.padding(.horizontal, 10)
-        let h = Catalog.bands[band].1 / 360 + 1
-        HueRow(name: "Matiz", value: val("h\(band)"), range: -1...1, colors: [-1.0, 0, 1].map { Color(hue: (h + $0 / 12).truncatingRemainder(dividingBy: 1), saturation: 0.8, brightness: 0.95) }, reset: 0) { set("h\(band)", $0) }
-        Row(name: "Saturación", value: val("s\(band)"), range: -1...1, reset: 0) { set("s\(band)", $0) }
-        Row(name: "Luminosidad", value: val("l\(band)"), range: -1...1, reset: 0) { set("l\(band)", $0) }
-    }
-    @ViewBuilder var basic: some View {
-        let d = Catalog.adjust.first { $0.id == id }!, v = values[id] ?? 0
-        ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 4) {
-            Button(action: reset) { VStack(spacing: 6) { Image(systemName: "arrow.counterclockwise").font(.system(size: 17)).frame(width: 46, height: 46); Text("Quitar").font(.system(size: 10, weight: .medium)) } }.frame(width: 66)
-            ForEach(Catalog.adjust, id: \.id) { a in
-                let on = a.id == id, x = values[a.id] ?? 0
-                Button { id = a.id } label: { VStack(spacing: 6) {
-                    ZStack { Circle().fill(on ? Color.white : .chip); if x != 0 { Text("\(Int((x * 100).rounded()))").font(.system(size: 13, weight: .bold).monospacedDigit()) } else { Image(systemName: a.icon).font(.system(size: 17, weight: .medium)) } }.foregroundStyle(on ? .black : x != 0 ? Color.acc : .white).frame(width: 46, height: 46)
-                    Text(a.name).font(.system(size: 10, weight: .medium)).foregroundStyle(on ? .white : .gray)
-                } }.frame(width: 70)
-            }
-        }.padding(.horizontal, 8).buttonStyle(.plain) }.frame(height: 74)
-        Row(name: d.name, value: v, range: (d.bi ? -1 : 0)...1, reset: 0) { set(id, $0) }.padding(.top, 8)
+    func boton(_ n: String, _ ok: Bool, _ claro: Bool, _ f: @escaping () -> Void) -> some View {
+        Button(action: f) { Text(n).font(.system(size: 15, weight: .bold)).foregroundStyle(claro && ok ? .black : .white).frame(maxWidth: .infinity).frame(height: 44).background(claro && ok ? Color.white : .chip, in: RoundedRectangle(cornerRadius: 12)).opacity(ok ? 1 : 0.45) }.buttonStyle(.plain).disabled(!ok)
     }
 }
 
-/// Deslizador con la banda de colores detrás
-struct HueRow: View {
-    let name: String; let value: Double; let range: ClosedRange<Double>; let colors: [Color]; var show: (Double) -> String = { "\(Int(($0 * 100).rounded()))" }; var reset: Double? = nil; let set: (Double) -> Void
-    var body: some View {
-        ZStack {
-            HStack(spacing: 12) {
-                Color.clear.frame(width: 82, height: 1)
-                LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing).frame(height: 5).clipShape(Capsule())
-                Color.clear.frame(width: 46, height: 1)
-            }.padding(.horizontal, 16)
-            Row(name: name, value: value, range: range, show: show, reset: reset, bar: .clear, set: set)
+/// Ajustes guardados por el usuario, para usarlos en cualquier proyecto
+final class Guardados: ObservableObject {
+    static let shared = Guardados()
+    struct Uno: Codable, Hashable, Identifiable { var id = newID(); var name: String; var v: [String: Double] }
+    @Published var todos: [Uno] = [] { didSet { if let d = try? JSONEncoder().encode(todos) { try? d.write(to: Self.url, options: .atomic) } } }
+    private static var url: URL { Store.root.appendingPathComponent("ajustes.json") }
+    init() { if let d = try? Data(contentsOf: Self.url), let t = try? JSONDecoder().decode([Uno].self, from: d) { todos = t } }
+}
+
+/// Deslizador del sistema con la pista pintada por nosotros (de color cuando ayuda a entenderlo)
+struct Pista: UIViewRepresentable {
+    let name: String, value: Double, range: ClosedRange<Double>, set: (Double) -> Void
+    final class C: NSObject {
+        var set: (Double) -> Void = { _ in }, cero = false
+        @objc func ch(_ s: UISlider) {
+            var v = Double(s.value); let w = Double(s.maximumValue - s.minimumValue), n = abs(v) < w * 0.018
+            if n { v = 0 }; if n, !cero, s.minimumValue < 0 { UISelectionFeedbackGenerator().selectionChanged() }; cero = n; set(v)
         }
+    }
+    func makeCoordinator() -> C { C() }
+    func makeUIView(context: Context) -> UISlider {
+        let s = UISlider(); s.minimumTrackTintColor = .clear; s.maximumTrackTintColor = .clear; s.thumbTintColor = .white
+        s.addTarget(context.coordinator, action: #selector(C.ch), for: .valueChanged); return s
+    }
+    func updateUIView(_ s: UISlider, context: Context) {
+        context.coordinator.set = set; s.minimumValue = Float(range.lowerBound); s.maximumValue = Float(range.upperBound); s.accessibilityLabel = name
+        if !s.isTracking { s.value = Float(min(range.upperBound, max(range.lowerBound, value))) }
+    }
+}
+/// Nombre, número y deslizador a todo el ancho. Tocando el número se escribe; con dos toques en el nombre vuelve a cero
+struct Fila: View {
+    let name: String, value: Double; var range: ClosedRange<Double> = -1...1; var colors: [Color]? = nil; let set: (Double) -> Void
+    @State private var pide = false
+    @State private var txt = ""
+    var body: some View {
+        VStack(spacing: 1) {
+            HStack {
+                Text(name).font(.system(size: 14, weight: .medium)).contentShape(Rectangle()).onTapGesture(count: 2) { set(0) }
+                Spacer()
+                Button { txt = "\(Int((value * 100).rounded()))"; pide = true } label: { Text("\(Int((value * 100).rounded()))").font(.system(size: 13, weight: .semibold, design: .monospaced)).foregroundStyle(value == 0 ? .white.opacity(0.8) : Color.acc).frame(width: 46, height: 25).background(Color.chip.opacity(0.6), in: Capsule()).overlay { Capsule().stroke(.white.opacity(0.2), lineWidth: 1) } }.buttonStyle(.plain).accessibilityLabel("Valor de \(name)")
+            }
+            ZStack {
+                Capsule().fill(LinearGradient(colors: colors ?? [.white.opacity(0.11), .white.opacity(0.11)], startPoint: .leading, endPoint: .trailing)).frame(height: 7).padding(.horizontal, 2)
+                Pista(name: name, value: value, range: range, set: set)
+            }.frame(height: 32)
+        }.padding(.horizontal, 20).frame(height: 66)
+        .alert(name, isPresented: $pide) {
+            TextField("Valor", text: $txt).keyboardType(.numbersAndPunctuation)
+            Button("Poner") { if let v = Double(txt.replacingOccurrences(of: ",", with: ".")) { set(min(range.upperBound, max(range.lowerBound, v / 100))) } }
+            Button("Cancelar", role: .cancel) {}
+        } message: { Text("De \(Int(range.lowerBound * 100)) a \(Int(range.upperBound * 100))") }
+    }
+}
+struct AnchoButton: View {
+    let name: String; var icon: String? = nil; let f: () -> Void
+    var body: some View { Button(action: f) { HStack(spacing: 9) { if let icon { Image(systemName: icon) }; Text(name) }.font(.system(size: 15, weight: .bold)).frame(maxWidth: .infinity).frame(height: 44).background(Color.chip, in: RoundedRectangle(cornerRadius: 12)) }.buttonStyle(.plain).padding(.horizontal, 18) }
+}
+
+/// Pestañas como las de Edits. Sirve para un clip y para una capa de ajustes
+struct AdjustPanel: View {
+    @ObservedObject var m: EditorModel
+    @ObservedObject private var libro = Guardados.shared
+    @State private var tab = "luz"
+    @State private var band = 0
+    @State private var zona = 0
+    @State private var canal = 0
+    init(m: EditorModel) { self.m = m }
+    static let tabs = [("luz", "Ajustar"), ("wb", "Equilibrio de blancos"), ("hsl", "Tono, saturación y luminosidad"), ("piel", "Piel"), ("estilo", "Estilo"), ("ruedas", "Ruedas"), ("curvas", "Curvas")]
+    var body: some View {
+        VStack(spacing: 0) {
+            barra
+            Rectangle().fill(.white.opacity(0.08)).frame(height: 1)
+            switch tab {
+            case "ruedas": ruedas
+            case "curvas": curvas
+            case "libro": guardados
+            default:
+                ScrollView { VStack(spacing: 4) {
+                    if tab == "luz" { AnchoButton(name: "Selección automática", icon: "wand.and.stars") { m.auto(blancos: false) }.padding(.vertical, 6) }
+                    if tab == "wb" { AnchoButton(name: "Selección automática", icon: "wand.and.stars") { m.auto(blancos: true) }.padding(.vertical, 6) }
+                    filas
+                    reset.padding(.top, 8).padding(.bottom, 20)
+                }.padding(.top, 8) }.id(tab)
+            }
+        }
+    }
+    func val(_ k: String) -> Double { m.ajustes[k] ?? 0 }
+    func put(_ k: String, _ v: Double) { m.ajusta([k: v], "aj" + k) }
+    func fila(_ k: String, _ n: String, _ bi: Bool = true, _ c: [Color]? = nil) -> some View { Fila(name: n, value: val(k), range: (bi ? -1 : 0)...1, colors: c) { put(k, $0) } }
+    var reset: some View { AnchoButton(name: "Restablecer ajustes") { m.ajusta(Dictionary(uniqueKeysWithValues: m.ajustes.keys.map { ($0, 0.0) }), nil) }.opacity(m.ajustes.isEmpty ? 0.4 : 1).disabled(m.ajustes.isEmpty) }
+    /// ¿Hay algo tocado en esta pestaña?
+    func usada(_ t: String) -> Bool {
+        let p: [String] = ["luz": Self.luz, "wb": ["temp", "tinte"], "piel": ["piel"], "estilo": Self.estilo, "ruedas": ["glS", "shS", "mdS", "hiS"]][t] ?? []
+        if t == "hsl" { return (0..<8).contains { b in ["h", "s", "l"].contains { val("\($0)\(b)") != 0 } } }
+        if t == "curvas" { return ["cm", "cr", "cg", "cb"].contains { k in (0..<5).contains { val("\(k)\($0)") != 0 } } }
+        return p.contains { val($0) != 0 }
+    }
+    static let luz = ["expo", "contraste", "luces", "sombras", "blancos", "negros", "viveza", "sat", "claridad"], estilo = ["nitidez", "limpia", "fade", "vineta", "grano"]
+    var barra: some View {
+        ScrollViewReader { r in ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 24) {
+                Button { tab = "libro" } label: { VStack(spacing: 9) { Image(systemName: tab == "libro" ? "bookmark.fill" : "bookmark").font(.system(size: 16, weight: .semibold)); Rectangle().fill(tab == "libro" ? .white : .clear).frame(height: 2) }.fixedSize().foregroundStyle(tab == "libro" ? .white : .gray) }.accessibilityLabel("Guardados").id("libro")
+                ForEach(Self.tabs, id: \.0) { t in
+                    Button { tab = t.0; withAnimation { r.scrollTo(t.0, anchor: .center) } } label: {
+                        VStack(spacing: 9) { HStack(spacing: 5) { Text(t.1).font(.system(size: 15, weight: .semibold)); if usada(t.0) { Circle().fill(Color.acc).frame(width: 5, height: 5) } }; Rectangle().fill(tab == t.0 ? .white : .clear).frame(height: 2) }.fixedSize().foregroundStyle(tab == t.0 ? .white : .gray)
+                    }.accessibilityLabel(t.1).id(t.0)
+                }
+            }.padding(.horizontal, 20).padding(.top, 6)
+        }.buttonStyle(.plain).frame(height: 38) }
+    }
+    @ViewBuilder var filas: some View {
+        switch tab {
+        case "wb":
+            fila("temp", "Temperatura", true, [Color(red: 0.1, green: 0.2, blue: 1), Color(white: 0.55), Color(red: 1, green: 0.93, blue: 0.25)])
+            fila("tinte", "Tinte", true, [Color(red: 0.4, green: 0.95, blue: 0.3), Color(white: 0.55), Color(red: 0.95, green: 0.25, blue: 0.95)])
+        case "hsl": tonos
+        case "piel":
+            fila("piel", "Tono de piel", true, [Color(red: 0.93, green: 0.6, blue: 0.72), Color(red: 0.88, green: 0.68, blue: 0.56), Color(red: 0.87, green: 0.73, blue: 0.42)])
+            Fila(name: "Alcance", value: m.ajustes["pielA"] ?? 0.5, range: 0.01...1) { put("pielA", max(0.01, $0)) }
+            Text("Gira solo el color de la piel: hacia rosa o hacia dorado").font(.footnote).foregroundStyle(.gray)
+        case "estilo": ForEach(Self.estilo, id: \.self) { k in def(k) }
+        default: ForEach(Self.luz, id: \.self) { k in def(k) }
+        }
+    }
+    @ViewBuilder func def(_ k: String) -> some View { if let d = Catalog.adjust.first(where: { $0.id == k }) { fila(k, d.name, d.bi) } }
+
+    // MARK: Por tonos
+    func color(_ b: Int, _ dh: Double = 0, _ s: Double = 0.85, _ v: Double = 0.95) -> Color { Color(hue: (Catalog.bands[b].1 / 360 + dh + 1).truncatingRemainder(dividingBy: 1), saturation: s, brightness: v) }
+    @ViewBuilder var tonos: some View {
+        HStack(spacing: 9) { ForEach(0..<8, id: \.self) { b in
+            Button { band = b } label: {
+                RoundedRectangle(cornerRadius: 9).fill(color(b)).aspectRatio(1, contentMode: .fit).padding(band == b ? 4 : 0).background(band == b ? Color.white : .clear, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(alignment: .bottom) { if ["h", "s", "l"].contains(where: { val("\($0)\(b)") != 0 }) { Circle().fill(.white).frame(width: 5).offset(y: 9) } }
+            }.buttonStyle(.plain).accessibilityLabel(Catalog.bands[b].0)
+        } }.padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 14)
+        fila("h\(band)", "Tono", true, [color(band, -1 / 12.0), color(band), color(band, 1 / 12.0)])
+        fila("s\(band)", "Saturación", true, [color(band, 0, 0.02), color(band, 0, 0.5), color(band, 0, 1)])
+        fila("l\(band)", "Luminosidad", true, [color(band, 0, 0.9, 0.12), color(band, 0, 0.85, 0.6), color(band, 0, 0.35, 1)])
+    }
+
+    // MARK: Ruedas
+    static let zonas = [("Global", "glT", "glS"), ("Sombras", "shT", "shS"), ("Medios", "mdT", "mdS"), ("Luces", "hiT", "hiS")]
+    var ruedas: some View {
+        let z = Self.zonas[zona], s = val(z.2), t = val(z.1)
+        return VStack(spacing: 10) {
+            HStack(spacing: 0) {
+                VStack(spacing: 8) { ForEach(0..<4, id: \.self) { i in
+                    let q = Self.zonas[i], on = zona == i
+                    Button { zona = i } label: { HStack(spacing: 8) { Circle().fill(val(q.2) > 0 ? Color(hue: val(q.1), saturation: 0.4 + 0.6 * val(q.2), brightness: 1) : Color.gray.opacity(0.5)).frame(width: 13, height: 13); Text(q.0).font(.system(size: 13, weight: .semibold)); Spacer(minLength: 0) }.padding(.horizontal, 11).foregroundStyle(on ? .black : .white).frame(width: 104, height: 40).background(on ? Color.white : .chip, in: RoundedRectangle(cornerRadius: 11)) }.buttonStyle(.plain).accessibilityLabel(q.0)
+                } }
+                GeometryReader { g in
+                    let cx = Double(g.size.width) / 2, cy = Double(g.size.height) / 2, R = min(cx, cy), C = CGPoint(x: cx, y: cy), an = t * 2 * Double.pi, rr = s * (R - 6)
+                    ZStack {
+                        Circle().fill(AngularGradient(colors: (0...12).map { Color(hue: Double($0 % 12) / 12, saturation: 1, brightness: 1) }, center: .center))
+                            .overlay { Circle().fill(RadialGradient(colors: [.white, .white.opacity(0)], center: .center, startRadius: 0, endRadius: R)) }.frame(width: 2 * R, height: 2 * R).position(C)
+                        Circle().fill(s > 0 ? Color(hue: t, saturation: s, brightness: 1) : .white).overlay { Circle().stroke(.white, lineWidth: 4) }.frame(width: 26).shadow(color: .black.opacity(0.35), radius: 4).position(x: cx + cos(an) * rr, y: cy + sin(an) * rr)
+                    }.contentShape(Circle())
+                    .gesture(DragGesture(minimumDistance: 0).onChanged { e in
+                        let dx = Double(e.location.x) - cx, dy = Double(e.location.y) - cy, q = min(1, (dx * dx + dy * dy).squareRoot() / (R - 6)), k: Double = q < 0.06 ? 0 : q
+                        var h = atan2(dy, dx) / (2 * .pi); if h < 0 { h += 1 }
+                        if k == 0, s > 0 { m.haptic.selectionChanged() }
+                        m.ajusta([z.1: k == 0 ? 0 : max(0.0001, h), z.2: k], "rueda" + z.2)
+                    }).accessibilityLabel("Rueda \(z.0)")
+                }.padding(.leading, 14)
+            }.padding(.horizontal, 18)
+            reset
+        }.padding(.top, 14).padding(.bottom, 10)
+    }
+
+    // MARK: Curvas
+    static let canales: [(String, String, Color)] = [("cm", "Todo", .white), ("cr", "Rojo", Color(red: 0.95, green: 0.2, blue: 0.15)), ("cg", "Verde", Color(red: 0.35, green: 0.9, blue: 0.25)), ("cb", "Azul", Color(red: 0.15, green: 0.35, blue: 1))]
+    var curvas: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 16) {
+                VStack(spacing: 0) { ForEach(0..<4, id: \.self) { i in
+                    Button { canal = i } label: {
+                        ZStack {
+                            if canal == i { RoundedRectangle(cornerRadius: 11).fill(.white) }
+                            if i == 0 { Circle().fill(AngularGradient(colors: (0...6).map { Color(hue: Double($0 % 6) / 6, saturation: 0.75, brightness: 1) }, center: .center)).overlay { Circle().stroke(canal == 0 ? .black : .white, lineWidth: 3) }.frame(width: 24) }
+                            else { Circle().fill(Self.canales[i].2).overlay { Circle().stroke(canal == i ? .black : .white, lineWidth: 3) }.frame(width: 24) }
+                        }.frame(width: 42).frame(maxHeight: .infinity).contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityLabel("Curva " + Self.canales[i].1)
+                } }.padding(4).background(Color.chip.opacity(0.7), in: RoundedRectangle(cornerRadius: 14))
+                VStack(spacing: 8) {
+                    ToneCurve(v: (0..<5).map { val("\(Self.canales[canal].0)\($0)") }, color: canal == 0 ? .acc : Self.canales[canal].2, haptic: { m.haptic.selectionChanged() }) { i, x in put("\(Self.canales[canal].0)\(i)", x) }.padding(.horizontal, 14).padding(.vertical, 10)
+                    HStack { Text("Sombras"); Spacer(); Text("Tonos medios"); Spacer(); Text("Luces") }.font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.85))
+                }
+            }.padding(.horizontal, 18)
+            reset
+        }.padding(.top, 12).padding(.bottom, 10)
+    }
+
+    // MARK: Guardados
+    var guardados: some View {
+        ScrollView { VStack(spacing: 8) {
+            if libro.todos.isEmpty { VStack(spacing: 8) { Image(systemName: "bookmark").font(.system(size: 28)); Text("Aquí salen los ajustes que guardes con «Guardar ajuste». Sirven en cualquier vídeo.").font(.footnote).multilineTextAlignment(.center) }.foregroundStyle(.gray).padding(.horizontal, 40).padding(.top, 50) }
+            ForEach(libro.todos) { g in
+                let on = m.ajustes == g.v
+                HStack {
+                    Button { m.ajusta(Dictionary(uniqueKeysWithValues: m.ajustes.keys.map { ($0, 0.0) }).merging(g.v) { $1 }, nil); m.haptic.selectionChanged() } label: { HStack { Text(g.name).font(.system(size: 15, weight: .semibold)); Spacer(); if on { Image(systemName: "checkmark").font(.system(size: 13, weight: .heavy)) } }.contentShape(Rectangle()) }
+                    Button { libro.todos.removeAll { $0.id == g.id } } label: { Image(systemName: "trash").font(.system(size: 14, weight: .semibold)).foregroundStyle(.gray).frame(width: 40, height: 40) }.accessibilityLabel("Eliminar \(g.name)")
+                }.buttonStyle(.plain).padding(.leading, 16).padding(.trailing, 4).frame(height: 48).background(Color.chip, in: RoundedRectangle(cornerRadius: 12)).padding(.horizontal, 18)
+            }
+        }.padding(.vertical, 14) }
+    }
+}
+/// Cinco puntos que solo suben y bajan
+struct ToneCurve: View {
+    let v: [Double], color: Color, haptic: () -> Void, set: (Int, Double) -> Void
+    @State private var held: Int?
+    @State private var from = 0.0
+    static func at(_ x: Double, _ y: [Double]) -> Double {      // la misma cuenta que hace el sombreador
+        let q = min(1, max(0, x)) * 4, i = min(3, Int(q)), t = q - Double(i), d1 = y[i + 1] - y[i], d0 = i > 0 ? y[i] - y[i - 1] : d1, d2 = i < 3 ? y[i + 2] - y[i + 1] : d1
+        let m0 = d0 * d1 <= 0 ? 0 : 2 * d0 * d1 / (d0 + d1), m1 = d1 * d2 <= 0 ? 0 : 2 * d1 * d2 / (d1 + d2), t2 = t * t, t3 = t2 * t
+        let a = y[i] * (2 * t3 - 3 * t2 + 1), b = y[i + 1] * (3 * t2 - 2 * t3)
+        return a + m0 * (t3 - 2 * t2 + t) + b + m1 * (t3 - t2)
+    }
+    var body: some View {
+        let y = v.enumerated().map { min(1, max(0, Double($0) / 4 + $1)) }
+        GeometryReader { g in
+            let W = Double(g.size.width), H = Double(g.size.height)
+            ZStack {
+                ForEach(0..<5, id: \.self) { i in Capsule().fill(.white.opacity(0.07)).frame(width: 7, height: H + 14).position(x: W * Double(i) / 4, y: H / 2) }
+                Path { p in for i in 0...60 { let x = Double(i) / 60, q = CGPoint(x: W * x, y: H * (1 - Self.at(x, y))); i == 0 ? p.move(to: q) : p.addLine(to: q) } }.stroke(color, style: .init(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                ForEach(0..<5, id: \.self) { i in Circle().fill(.white).frame(width: held == i ? 28 : 23).position(x: W * Double(i) / 4, y: H * (1 - y[i])) }
+            }
+            .contentShape(Rectangle().inset(by: -20))
+            .gesture(DragGesture(minimumDistance: 0).onChanged { e in
+                if held == nil { held = min(4, max(0, Int((Double(e.startLocation.x) / W * 4).rounded()))); from = v[held!] }
+                guard let i = held else { return }
+                let b = Double(i) / 4; var n = min(1 - b, max(-b, from - Double(e.translation.height) / H))
+                if abs(n) < 0.018 { n = 0; if v[i] != 0 { haptic() } }
+                if n != v[i] { set(i, n) }
+            }.onEnded { _ in held = nil })
+        }.accessibilityLabel("Curva de color")
     }
 }
 
@@ -439,7 +720,6 @@ struct FilterPanel: View {
     @ObservedObject var baker: Baker
     let on: FilterUse?; let set: (FilterUse?, String?) -> Void
     @State private var cat = ""
-    @State private var importing = false
     @State private var luts: [String] = []
     init(baker: Baker, on: FilterUse?, set: @escaping (FilterUse?, String?) -> Void) { self.baker = baker; self.on = on; self.set = set }
     var body: some View {
@@ -447,18 +727,13 @@ struct FilterPanel: View {
         ScrollView(.horizontal, showsIndicators: false) { LazyHStack(spacing: 9) {
             Thumb(image: baker.img["base"], name: "Original", on: on == nil, size: 76) { set(nil, nil) }.onAppear { baker.ask("base") { $0 } }
             if cat == "LUT" {
-                Thumb(image: nil, name: "Importar .cube", on: false, size: 76) { importing = true }.overlay(alignment: .top) { Image(systemName: "plus").font(.title2).padding(.top, 25).allowsHitTesting(false) }
+                Thumb(image: nil, name: "Importar .cube", on: false, size: 76) { Archivos.elegir([UTType(filenameExtension: "cube") ?? .data, .data]) { u in let to = Renderer.lutDir.appendingPathComponent(u.lastPathComponent); try? FileManager.default.removeItem(at: to); try? FileManager.default.copyItem(at: u, to: to); scan() } }.overlay(alignment: .top) { Image(systemName: "plus").font(.title2).padding(.top, 25).allowsHitTesting(false) }
                 ForEach(luts, id: \.self) { l in Thumb(image: baker.img[l], name: String(l.dropFirst(4).dropLast(5)), on: on?.id == l, size: 76) { set(FilterUse(id: l), nil) }.onAppear { baker.ask(l) { Renderer.shared.filter($0, FilterUse(id: l)) } } }
             } else {
                 ForEach(Filtros.all.filter { cat.isEmpty || $0.cat == cat }) { f in Thumb(image: baker.img[f.id], name: f.name, on: on?.id == f.id, size: 76) { set(FilterUse(id: f.id, luz: f.cat == "Recetas" ? nil : 0.5), nil) }.onAppear { baker.ask(f.id) { Renderer.shared.filter($0, FilterUse(id: f.id)) } } }
             }
         }.padding(.horizontal, 16) }.frame(height: 102)
         .onAppear { scan() }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [UTType(filenameExtension: "cube") ?? .data, .data]) { r in
-            guard case .success(let u) = r else { return }
-            let ok = u.startAccessingSecurityScopedResource(); defer { if ok { u.stopAccessingSecurityScopedResource() } }
-            let to = Renderer.lutDir.appendingPathComponent(u.lastPathComponent); try? FileManager.default.removeItem(at: to); try? FileManager.default.copyItem(at: u, to: to); scan()
-        }
         if let f = on {
             ScrollView { VStack(spacing: 2) {
                 Row(name: "Intensidad", value: f.k) { var x = f; x.k = $0; set(x, "fk") }
@@ -537,22 +812,23 @@ struct TransitionPanel: View {
     @ObservedObject var baker: Baker
     @State private var pick = ""
     var body: some View {
-        let t = m.clip?.trans, cat = pick.isEmpty ? (Catalog.trans.first { $0.id == t?.id }?.cat ?? "Cine") : pick
+        let t = m.clip?.trans, tope = self.tope, cat = pick.isEmpty ? (Catalog.trans.first { $0.id == t?.id }?.cat ?? "Cine") : pick
         Chips(items: Catalog.transCats.map { ($0, $0) }, on: cat) { pick = $0 }
         ScrollView { LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 12) {
             Thumb(image: nil, name: "Ninguno", on: t == nil) { m.editClip { $0.trans = nil } }
             ForEach(Catalog.trans.filter { cat.isEmpty || $0.cat == cat }) { f in
-                Thumb(image: baker.img["t" + f.id], name: f.name, on: t?.id == f.id) { m.editClip { $0.trans = TransUse(id: f.id, dur: f.cat == "Fugas" ? max(1, t?.dur ?? 1) : t?.dur ?? 0.5) }; play() }
+                Thumb(image: baker.img["t" + f.id], name: f.name, on: t?.id == f.id) { m.editClip { $0.trans = TransUse(id: f.id, dur: min(tope, f.cat == "Fugas" ? max(1, t?.dur ?? 1) : t?.dur ?? 0.5)) }; play() }
                     .onAppear { baker.ask("t" + f.id) { b in Renderer.shared.transitionPreview(f.id, b, Baker.sample(0.72), f.cat == "Fugas" ? 0.36 : 0.45) ?? b } }
             }
         }.padding(.horizontal, 16).padding(.bottom, 10) }
-        if let t { Row(name: "Duración", value: t.dur, range: 0.1...2, show: { String(format: "%.1f s", $0) }) { v in m.editClip("td") { $0.trans?.dur = v } } }
+        if let t { Row(name: "Duración", value: min(t.dur, tope), range: 0.1...tope, show: { String(format: "%.1f s", $0) }) { v in m.player.pause(); m.editClip("td") { $0.trans?.dur = (v * 20).rounded() / 20 }; play() } }
     }
-    /// Enseña la transición recién elegida
+    private var i: Int? { guard case .trans(let id)? = m.sel, let i = m.p.main.firstIndex(where: { $0.id == id }), i + 1 < m.p.main.count else { return nil }; return i }
+    /// No puede comerse más de medio clip
+    var tope: Double { guard let i else { return 2 }; return max(0.2, min(2, min(m.p.main[i].dur, m.p.main[i + 1].dur) / 2)) }
+    /// Enseña la transición en cuanto el montaje esté listo
     func play() {
-        guard case .trans(let id)? = m.sel, let i = m.p.main.firstIndex(where: { $0.id == id }), i + 1 < m.p.main.count else { return }
-        let s = max(0, m.p.mainStarts()[i + 1] - 0.5), e = s + 1 + m.p.transDur(i)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { m.player.seek(s); m.player.play(); DispatchQueue.main.asyncAfter(deadline: .now() + (e - s)) { if m.panel == .transition { m.player.pause() } } }
+        m.show { guard m.panel == .transition, let i else { return nil }; let s = max(0, m.p.mainStarts()[i + 1] - 0.5); return (s, s + 1 + m.p.transDur(i)) }
     }
 }
 
@@ -579,7 +855,7 @@ struct AnimPanel: View {
     func play() {
         guard let r = m.selRange else { return }
         let s = tab == 1 ? max(r.0, r.0 + r.1 - 1) : r.0
-        m.player.seek(s); DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { m.player.play(); DispatchQueue.main.asyncAfter(deadline: .now() + (tab == 2 ? 2 : 1.1)) { if m.panel == .anim { m.player.pause() } } }
+        m.player.play(from: s, to: s + (tab == 2 ? 2 : 1.1))
     }
 }
 
@@ -776,17 +1052,15 @@ struct VoiceFXPanel: View {
 }
 struct AudioPanel: View {
     @ObservedObject var m: EditorModel
-    @State private var file = false
     @State private var video = false
     var body: some View {
         HStack(spacing: 8) {
-            BigButton(icon: "folder.fill", name: "Archivos") { file = true }
+            BigButton(icon: "folder.fill", name: "Archivos") { Archivos.elegir([.audio, .movie, .data]) { m.importAudio($0) } }
             BigButton(icon: "film", name: "De un vídeo") { video = true }
             BigButton(icon: "speaker.wave.3.fill", name: "Sonidos") { m.panel = .sfx }
             BigButton(icon: "mic.fill", name: "Grabar voz") { m.panel = .voice }
         }.padding(.horizontal, 14)
         Text("Añade canciones guardadas en Archivos o el sonido de cualquier vídeo de tu galería.").font(.footnote).foregroundStyle(.gray).multilineTextAlignment(.center).padding(.horizontal, 30).padding(.top, 10)
-        .fileImporter(isPresented: $file, allowedContentTypes: [.audio, .movie]) { if case .success(let u) = $0 { m.importAudio(u) } }
         .fullScreenCover(isPresented: $video) { MediaPicker(limit: 1, images: false) { u in video = false; if let f = u.first { m.importAudio(f) } }.ignoresSafeArea() }
     }
 }

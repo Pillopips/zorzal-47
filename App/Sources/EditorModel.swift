@@ -10,7 +10,7 @@ enum Sel: Hashable { case main(String), overlay(String), text(String), audio(Str
 enum Panel: String, Identifiable { var id: String { rawValue }
     case volume, speed, adjust, filters, effects, layerEffects, film, layerFilm, layerFilters, layerAdjust, anim, cutout, chroma, mask, blend, opacity, transition
     case marco, marcoTodo
-    case textEdit, captions, captionStyle, voice, voiceFX, audio, sfx, stickers, canvas, beats, kfEase, slip, tts
+    case textEdit, captions, captionStyle, voice, voiceFX, audio, sfx, stickers, canvas, beats, kfEase, slip, tts, paste
 }
 
 @MainActor
@@ -25,7 +25,7 @@ final class EditorModel: ObservableObject {
     @Published var tapSubject = false           // elegir sujeto tocando
     @Published var guides: (x: Bool, y: Bool) = (false, false)
     @Published var safeZones = false
-    @Published var trimImage: UIImage?
+    @Published var copiado: Clip?               // de dónde salen los ajustes que se van a pegar
     @Published private(set) var undoStack: [Project] = []
     @Published private(set) var redoStack: [Project] = []
     @Published var newTextFocus = false
@@ -38,7 +38,7 @@ final class EditorModel: ObservableObject {
     var job: Task<Void, Never>?
     let haptic = UISelectionFeedbackGenerator()
 
-    init(_ p: Project) { self.p = p; dir = Store.dir(p.id); structure = Self.key(p); rebuild(at: 0) }
+    init(_ p: Project) { self.p = p; dir = Store.dir(p.id); structure = Self.key(p); rebuild() }
 
     var time: Double { player.time }
     var previewShort: Double { 720 }
@@ -50,19 +50,20 @@ final class EditorModel: ObservableObject {
         guard n != p else { return }
         if key == nil || key != lastKey || Date().timeIntervalSince(lastEdit) > 1.5 { undoStack.append(p); if undoStack.count > 80 { undoStack.removeFirst() }; redoStack = [] }
         lastKey = key; lastEdit = Date()
-        set(anchored(from: p, to: n))
+        set(anchored(from: p, to: n), wait: key != nil)
     }
-    private func set(_ n: Project) {
+    /// `wait`: viene de un control que se está moviendo; se monta cuando el dedo para, no en cada paso
+    private func set(_ n: Project, wait: Bool = false) {
         p = n
         let k = Self.key(n)
-        if k != structure { structure = k; rebuild(at: time) } else {
+        if k != structure { structure = k; rebuild(delay: wait ? 0.14 : 0) } else {
             player.refresh(n)
             settleTask?.cancel(); settleTask = Task { try? await Task.sleep(nanoseconds: 350_000_000); if !Task.isCancelled, !player.playing { player.settle() } }
         }
         save()
     }
     /// Lo que está colocado encima de un clip principal se mueve con él
-    private func anchored(from a: Project, to b: Project) -> Project {
+    func anchored(from a: Project, to b: Project) -> Project {
         guard a.main != b.main, !a.main.isEmpty else { return b }
         let s0 = a.mainStarts(), s1 = b.mainStarts()
         var pos: [String: Double] = [:]; for (i, c) in b.main.enumerated() { pos[c.id] = s1[i] }
@@ -99,14 +100,25 @@ final class EditorModel: ObservableObject {
         p.main.forEach(c); h.combine(0); p.overlays.forEach(c); h.combine(p.audios); h.combine(p.canvas.ratio); h.combine(p.fps); h.combine(p.muteMain); h.combine(p.duration)
         return h.finalize()
     }
-    func rebuild(at t: Double) {
-        buildTask?.cancel()
-        let q = p
+    private(set) var building = false
+    private var after: (() -> Void)?
+    func rebuild(delay: Double = 0) {
+        buildTask?.cancel(); building = true
         buildTask = Task {
+            if delay > 0 { try? await Task.sleep(nanoseconds: UInt64(delay * 1e9)); if Task.isCancelled { return } }
+            let q = p
             let b = await Builder.build(q, dir: dir, size: q.canvasSize(short: previewShort), fps: min(30, q.fps), final: false)
             if Task.isCancelled { return }
-            if let b { b.box.plan = b.box.plan.with(p); player.load(b, at: t) } else { player.unload() }
+            building = false
+            // Se vuelve al sitio donde esté el cabezal ahora, no a donde estaba al empezar a montar
+            if let b { b.box.plan = b.box.plan.with(p); player.load(b, at: player.time) } else { player.unload() }
+            let f = after; after = nil; f?()
         }
+    }
+    /// Enseña un trozo en cuanto el montaje esté listo
+    func show(_ f: @escaping () -> (Double, Double)?) {
+        let go = { [self] in if let r = f() { player.play(from: r.0, to: r.1) } }
+        if building { after = go } else { go() }
     }
     func save(now: Bool = false) {
         saveTask?.cancel()
@@ -308,8 +320,9 @@ final class EditorModel: ObservableObject {
     }
     func importAudio(_ u: URL) {
         run("Añadiendo audio…") { [self] _ in
-            let ok = u.startAccessingSecurityScopedResource(); defer { if ok { u.stopAccessingSecurityScopedResource() } }
-            let i = try await Media.info(u)
+            let ok = u.startAccessingSecurityScopedResource()
+            defer { if ok { u.stopAccessingSecurityScopedResource() }; if u.path.hasPrefix(FileManager.default.temporaryDirectory.path) { try? FileManager.default.removeItem(at: u) } }
+            guard let i = try? await Media.info(u), i.hasAudio, i.duration.isFinite, i.duration > 0.02 else { throw Fail("El iPhone no puede leer el sonido de «\(u.lastPathComponent)». Prueba con MP3, M4A o WAV.") }
             if i.kind == .video { let r = try await Media.extractAudio(u, dir: dir); addAudio(file: r.0, name: u.deletingPathExtension().lastPathComponent, kind: "musica", dur: r.1) }
             else {
                 let n = "aud-" + newID() + "." + u.pathExtension.lowercased(); try FileManager.default.copyItem(at: u, to: dir.appendingPathComponent(n))
@@ -336,6 +349,94 @@ final class EditorModel: ObservableObject {
         let keep = panel; sel = .layer(l.id); panel = keep
     }
 
+    // MARK: Ajustes automáticos
+    var ajustes: [String: Double] { clip?.adjust ?? layerFX?.adjust ?? [:] }
+    /// Cambia varios controles a la vez en un solo paso de deshacer; a cero se quita
+    func ajusta(_ v: [String: Double], _ key: String?) {
+        func f(_ a: inout [String: Double]) { for (k, x) in v { a[k] = x == 0 ? nil : x } }
+        if clip != nil { editClip(key) { f(&$0.adjust) } } else { editLayer(key) { f(&$0.adjust) } }
+    }
+    /// Mira el fotograma que hay en pantalla, sin los ajustes puestos, y propone luz o blancos
+    func auto(blancos: Bool) {
+        guard let base = player.built?.box.plan else { return }
+        let (src, _) = PreviewHub.shared.get(); var img: CIImage?
+        if let c = clip { if let r = selRange, time >= r.0 - 0.02, time <= r.0 + r.1 + 0.02 { img = Renderer.shared.clipSource(c, base) { src[$0] } } }
+        else if let l = layerFX { var q = p; q.layers.removeAll { $0.id == l.id }; q.texts = []; img = Renderer.shared.frame(base.with(q), at: time) { src[$0] } }
+        guard let img, img.extent.width > 1 else { toast = "Coloca la línea sobre el clip"; return }
+        let W = 96, H = 96, s = img.transformed(by: .init(translationX: -img.extent.minX, y: -img.extent.minY)).transformed(by: .init(scaleX: 192 / img.extent.width, y: 192 / img.extent.height), highQualityDownsample: true).insertingIntermediate().transformed(by: .init(scaleX: 0.5, y: 0.5))
+        var px = [UInt8](repeating: 0, count: W * H * 4)
+        Renderer.shared.ctx.render(s, toBitmap: &px, rowBytes: W * 4, bounds: CGRect(x: 0, y: 0, width: W, height: H), format: .RGBA8, colorSpace: nil)
+        haptic.selectionChanged()
+        ajusta(blancos ? Self.blancos(px) : Self.luz(px), nil)
+    }
+    nonisolated static func luz(_ px: [UInt8]) -> [String: Double] {
+        var l: [Double] = []; l.reserveCapacity(px.count / 4)
+        for i in stride(from: 0, to: px.count - 3, by: 4) where px[i + 3] > 128 { l.append((0.299 * Double(px[i]) + 0.587 * Double(px[i + 1]) + 0.114 * Double(px[i + 2])) / 255) }
+        guard l.count > 50 else { return [:] }
+        l.sort(); func q(_ k: Double) -> Double { l[min(l.count - 1, Int(Double(l.count) * k))] }
+        func lim(_ v: Double, _ a: Double, _ b: Double) -> Double { (min(b, max(a, v)) * 100).rounded() / 100 }
+        // A medio camino del brillo ideal: una noche tiene que seguir siendo noche
+        let med = max(0.03, q(0.5)), alto = max(0.1, q(0.985))
+        let ev = min(log2(0.46 / med) * 0.45, max(0, log2(0.98 / alto)) + 0.35), ex = lim(ev / 1.6, -0.08, 0.4), g = pow(2, ex * 1.6)
+        let claros = Double(l.filter { $0 * g > 0.88 }.count) / Double(l.count), oscuros = Double(l.filter { $0 * g < 0.16 }.count) / Double(l.count)
+        return ["expo": ex, "blancos": lim((0.96 - alto * g) / 0.22 * 0.7, -0.4, 0.5), "negros": lim((0.03 - q(0.01) * g) / 0.2 * 0.8, -0.6, 0),
+                "luces": lim(-claros * 1.6, -0.5, 0), "sombras": lim(oscuros * 0.7 - 0.08, 0, 0.35), "contraste": lim((0.24 - (q(0.84) - q(0.16)) * g / 2) * 0.8 + max(0, q(0.01) * g - 0.1) * 1.2, 0, 0.35), "viveza": 0.12]
+    }
+    nonisolated static func blancos(_ px: [UInt8]) -> [String: Double] {
+        // Lo casi gris de la imagen es lo que debería quedar neutro
+        var s = [0.0, 0.0, 0.0], n = 0.0
+        for i in stride(from: 0, to: px.count - 3, by: 4) where px[i + 3] > 128 {
+            let c = [Double(px[i]) / 255, Double(px[i + 1]) / 255, Double(px[i + 2]) / 255], mx = max(c[0], c[1], c[2]), mn = min(c[0], c[1], c[2])
+            guard mx > 0.18, mx < 0.97 else { continue }
+            let w = pow(max(0, 1 - (mx - mn) / mx / 0.55), 2); for k in 0..<3 { s[k] += c[k] * w }; n += w
+        }
+        guard n > 20 else { return ["temp": 0, "tinte": 0] }
+        let r = s[0] / n, g = s[1] / n, b = s[2] / n
+        func lim(_ v: Double) -> Double { (min(0.6, max(-0.6, v * 0.8)) * 100).rounded() / 100 }
+        return ["temp": lim((b - r) / 0.26), "tinte": lim((g - (r + b) / 2) / 0.13)]
+    }
+
+    // MARK: Pasar ajustes de un clip a otro
+    enum Grupo: String, CaseIterable {
+        case color = "Color", filtro = "Filtro", pelicula = "Película", efectos = "Efectos", marco = "Marco", encuadre = "Tamaño y sitio", animacion = "Animación", velocidad = "Velocidad", volumen = "Volumen"
+        func tiene(_ c: Clip) -> Bool {
+            switch self {
+            case .color: return !c.adjust.isEmpty
+            case .filtro: return c.filter != nil
+            case .pelicula: return c.fx.contains { Catalog.analog($0) }
+            case .efectos: return c.fx.contains { !Catalog.analog($0) }
+            case .marco: return c.marco != nil
+            case .encuadre: return c.xf != Xform() || c.fill || c.blend != "normal"
+            case .animacion: return c.animIn != nil || c.animOut != nil || c.animLoop != nil
+            case .velocidad: return c.curve != nil || abs(c.speed - 1) > 0.001
+            case .volumen: return c.volume != 1 || c.fadeIn > 0 || c.fadeOut > 0
+            }
+        }
+        func pasa(_ s: Clip, _ c: inout Clip) {
+            switch self {
+            case .color: c.adjust = s.adjust
+            case .filtro: c.filter = s.filter
+            case .pelicula: c.fx = c.fx.filter { !Catalog.analog($0) } + s.fx.filter { Catalog.analog($0) }
+            case .efectos: c.fx = s.fx.filter { !Catalog.analog($0) } + c.fx.filter { Catalog.analog($0) }
+            case .marco: c.marco = s.marco
+            case .encuadre: c.fill = s.fill; c.blend = s.blend; if c.kfs.isEmpty { c.xf = s.xf }
+            case .animacion: c.animIn = s.animIn; c.animOut = s.animOut; c.animLoop = s.animLoop
+            case .velocidad: if c.media.kind == .video, s.media.kind == .video { c.speed = s.speed; c.curve = s.curve; c.curveName = s.curveName; c.keepPitch = s.keepPitch }
+            case .volumen: c.fadeIn = s.fadeIn; c.fadeOut = s.fadeOut; if c.kfs.isEmpty { c.volume = s.volume }
+            }
+        }
+    }
+    func paste(_ g: Set<Grupo>, all: Bool) {
+        guard let s = copiado, !g.isEmpty else { return }
+        haptic.selectionChanged()
+        let one = sel?.id
+        edit { q in
+            for i in q.main.indices where q.main[i].id != s.id && (all || q.main[i].id == one) { for x in Grupo.allCases where g.contains(x) { x.pasa(s, &q.main[i]) } }
+            if !all { for i in q.overlays.indices where q.overlays[i].id == one && one != s.id { for x in Grupo.allCases where g.contains(x) { x.pasa(s, &q.overlays[i]) } } }
+        }
+        toast = all ? "Ajustes puestos en todos los clips" : "Ajustes puestos"
+    }
+
     // MARK: Herramientas de clip
     func cutClip(_ c: Clip, at t: Double) -> (Clip, Clip)? {
         guard t > 0.05, t < c.dur - 0.05 else { return nil }
@@ -344,9 +445,7 @@ final class EditorModel: ObservableObject {
             let s = SpeedMap.source(c, t), k = (s - c.srcStart) / c.srcDur
             a.srcDur = s - c.srcStart; b.srcStart = s; b.srcDur = c.srcStart + c.srcDur - s
             if let cv = c.curve {
-                let v = SpeedMap.value(cv, k)
-                a.curve = cv.filter { $0.x < k - 0.02 }.map { SpeedPoint(x: $0.x / k, v: $0.v) } + [SpeedPoint(x: 1, v: v)]
-                b.curve = [SpeedPoint(x: 0, v: v)] + cv.filter { $0.x > k + 0.02 }.map { SpeedPoint(x: ($0.x - k) / (1 - k), v: $0.v) }
+                a.curve = SpeedMap.crop(cv, 0, k); b.curve = SpeedMap.crop(cv, k, 1)
             }
         }
         if !c.kfs.isEmpty {

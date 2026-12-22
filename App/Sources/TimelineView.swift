@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import AVFoundation
 
 enum K {   // colores de la casa
     static let bg = UIColor(red: 0.043, green: 0.063, blue: 0.078, alpha: 1)
@@ -21,7 +22,10 @@ struct Timeline: UIViewRepresentable {
 final class ItemView: UIView {
     let label = UILabel(), badge = UILabel(), wave = CAShapeLayer(), marks = CAShapeLayer(), dots = CAShapeLayer()
     var tiles: [Int: CALayer] = [:]
-    var url: URL?, clip: Clip?
+    var url: URL?, clip: Clip? { didSet { if clip != oldValue { segs = nil; tileKey = "" } } }
+    /// En clips con curva: desde qué lado se cuentan las miniaturas (el que no se está moviendo)
+    var alFinal = false { didSet { if alFinal != oldValue { tileKey = "" } } }
+    private var segs: [(src: Double, srcEnd: Double, out: Double, outEnd: Double)]?, tileKey = ""
     var waveKey = ""
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -44,20 +48,36 @@ final class ItemView: UIView {
     /// Miniaturas solo de lo que se ve
     func showTiles(_ vis: CGRect, pps: CGFloat) {
         guard let c = clip, let url else { return }
-        let h = bounds.height, n = Int(ceil(bounds.width / h))
-        let a = max(0, Int(floor(vis.minX / h)) - 1), b = min(n, Int(ceil(vis.maxX / h)) + 1)
+        // Cada miniatura está clavada a un momento del original: al recortar no bailan
+        let h = bounds.height, W = bounds.width, curva = c.media.kind == .video && (c.curve?.count ?? 0) > 1
+        let rate = c.media.kind == .video && !curva ? c.srcDur / max(0.01, c.dur) : 1
+        let x0: CGFloat = curva ? (alFinal ? (W / h).rounded(.up) * h - W : 0) : c.media.kind == .video ? CGFloat(c.srcStart / rate) * pps : 0
+        let l0 = max(0, vis.minX), l1 = min(W, vis.maxX)
+        guard h > 1, l1 > l0 - 2 * h else { return }
+        let a = Int(floor((x0 + l0) / h)), b = max(a, Int(ceil((x0 + l1) / h)))
+        let key = "\(a)|\(b)|\(x0)|\(W)|\(h)|\(pps)"
+        if key == tileKey { return }
+        tileKey = key
+        if curva, segs == nil { segs = SpeedMap.segments(c) }
         for (i, l) in tiles where i < a || i >= b { l.removeFromSuperlayer(); tiles[i] = nil }
         guard a < b else { return }
         CATransaction.begin(); CATransaction.setDisableActions(true)
         for i in a..<b {
             let l = tiles[i] ?? { let l = CALayer(); l.contentsGravity = .resizeAspectFill; l.masksToBounds = true; layer.insertSublayer(l, at: 0); tiles[i] = l; return l }()
-            l.frame = CGRect(x: CGFloat(i) * h, y: 0, width: h, height: h)
-            let t = SpeedMap.source(c, Double((CGFloat(i) + 0.5) * h / pps))
-            if let im = Thumbs.shared.get(url, c.media.kind, min(t, c.media.duration), { [weak l] im in l?.contents = im.cgImage }) { l.contents = im.cgImage }
+            let x = CGFloat(i) * h - x0
+            l.frame = CGRect(x: x, y: 0, width: h, height: h)
+            var t = 0.0
+            if curva, let segs { let o = Double((x + h / 2) / pps), s = segs.first { o <= $0.outEnd } ?? segs[segs.count - 1]; t = s.src + min(1, max(0, (o - s.out) / max(1e-6, s.outEnd - s.out))) * (s.srcEnd - s.src) }
+            else if c.media.kind == .video { t = Double((CGFloat(i) + 0.5) * h / pps) * rate }
+            // Una miniatura que llega tarde no puede tapar a la que ya toca
+            let q = "\(url.lastPathComponent)@\((t * 4).rounded())"
+            if l.name == q, l.contents != nil { continue }
+            l.name = q
+            if let im = Thumbs.shared.get(url, c.media.kind, min(max(0, t), max(0, c.media.duration)), { [weak l] im in if l?.name == q { l?.contents = im.cgImage } }) { l.contents = im.cgImage }
         }
         CATransaction.commit()
     }
-    func clearTiles() { tiles.values.forEach { $0.removeFromSuperlayer() }; tiles = [:] }
+    func clearTiles() { guard !tiles.isEmpty else { return }; tiles.values.forEach { $0.removeFromSuperlayer() }; tiles = [:]; tileKey = "" }
 }
 
 final class TimelineUIView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate {
@@ -71,8 +91,9 @@ final class TimelineUIView: UIView, UIScrollViewDelegate, UIGestureRecognizerDel
     private var base: Project?
     private var auto = false            // desplazamiento hecho por código
     private var rows: [String: CGFloat] = [:], contentH: CGFloat = 0
-    private var pinch0: CGFloat = 60, snapped: Double?, stillTask: Task<Void, Never>?
+    private var pinch0: CGFloat = 60, snapped: Double?
     private var reorder: (id: String, order: [String], grab: CGFloat)?
+    private var edgeGen: AVAssetImageGenerator?, edgeWant: (() -> Void)?, edgeBusy = false
     private var moveStart = CGPoint.zero, off0: CGFloat = 0, drag: Sel?
     private var p: Project { live ?? m.p }
     private var pps: CGFloat { m.pps }
@@ -200,7 +221,8 @@ final class TimelineUIView: UIView, UIScrollViewDelegate, UIGestureRecognizerDel
     }
     private func clipView(_ v: ItemView, _ c: Clip) {
         let u = m.dir.appendingPathComponent(c.media.file)
-        if v.url != u || v.clip?.srcStart != c.srcStart || v.clip?.speed != c.speed || v.clip?.curve != c.curve || v.clip?.srcDur != c.srcDur { v.url = u; v.clip = c } else { v.clip = c }
+        if v.url != u { v.clearTiles(); v.url = u }
+        v.clip = c
         v.backgroundColor = UIColor(white: 0.2, alpha: 1); v.label.text = nil
         var b: [String] = []
         if c.media.kind == .video { if c.curve != nil { b.append("Curva") } else if abs(c.speed - 1) > 0.01 { b.append(String(format: "%g×", (c.speed * 100).rounded() / 100)) } }
@@ -265,6 +287,8 @@ final class TimelineUIView: UIView, UIScrollViewDelegate, UIGestureRecognizerDel
     @objc private func tapped(_ g: UITapGestureRecognizer) {
         let s = item(at: g.location(in: content)); m.haptic.selectionChanged()
         if m.panel == .captionStyle, case .text? = s { m.sel = s; m.panel = .captionStyle; return }
+        // Pegar ajustes: se puede cambiar de clip sin cerrar el panel
+        if m.panel == .paste { if let s, s != m.sel, s.isClip { m.sel = s; m.panel = .paste }; return }
         m.sel = s == m.sel ? nil : s
     }
     @objc private func doubled(_ g: UITapGestureRecognizer) {
@@ -278,12 +302,16 @@ final class TimelineUIView: UIView, UIScrollViewDelegate, UIGestureRecognizerDel
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool { false }
 
     private func snap(_ t: Double, except: Sel?, _ on: Bool = true) -> Double {
-        let q = m.p; var c: [Double] = [0, m.time]
-        for (i, s) in q.mainStarts().enumerated() { c.append(s + q.transDur(i - 1) / 2); c.append(s + q.main[i].dur) }
-        for o in q.overlays where except != .overlay(o.id) { c += [o.start, o.start + o.dur] }
-        for o in q.texts where except != .text(o.id) && !o.caption { c += [o.start, o.start + o.dur] }
-        for o in q.layers where except != .layer(o.id) { c += [o.start, o.start + o.dur] }
-        for o in q.audios where except != .audio(o.id) { c += [o.start, o.start + o.dur] + m.beatTimes(o) }
+        let q = m.p; var c: [Double] = [m.time], prin = false
+        if case .main? = except { prin = true }
+        if !prin {      // al recortar la pista principal lo demás se mueve con ella: solo sirven de imán el cabezal y la música
+            c.append(0)
+            for (i, s) in q.mainStarts().enumerated() { c.append(s + q.transDur(i - 1) / 2); c.append(s + q.main[i].dur) }
+            for o in q.overlays where except != .overlay(o.id) { c += [o.start, o.start + o.dur] }
+            for o in q.texts where except != .text(o.id) && !o.caption { c += [o.start, o.start + o.dur] }
+            for o in q.layers where except != .layer(o.id) { c += [o.start, o.start + o.dur] }
+        }
+        if on { for o in q.audios where except != .audio(o.id) { c += [o.start, o.start + o.dur] + m.beatTimes(o) } }
         guard let b = c.min(by: { abs($0 - t) < abs($1 - t) }), abs(b - t) * Double(pps) < 8 else { snapped = nil; return t }
         if snapped != b { snapped = b; m.haptic.selectionChanged() }
         return b
@@ -292,37 +320,78 @@ final class TimelineUIView: UIView, UIScrollViewDelegate, UIGestureRecognizerDel
         guard let s = m.sel else { return }
         let left = g.view === hl
         switch g.state {
-        case .began: m.player.pause(); base = m.p; live = m.p; off0 = scroll.contentOffset.x; snapped = nil
+        case .began:
+            m.player.pause(); m.player.borde = true; base = m.p; live = m.p; off0 = scroll.contentOffset.x; snapped = nil; edgeGen = nil
+            items[s]?.alFinal = left
         case .changed:
             guard let b = base, let r = m.range(s) else { return }
             var d = Double(g.translation(in: self).x / pps)
             var isMain = false; if case .main = s { isMain = true }
-            if !(isMain && left) { let e = left ? r.0 : r.0 + r.1; d = snap(e + d, except: s) - e }
-            var q = b; var still: (URL, MediaKind, Double)?
-            Self.trim(&q, s, left, d) { c in still = (self.m.dir.appendingPathComponent(c.media.file), c.media.kind, left ? c.srcStart : max(0, c.srcStart + c.srcDur - 0.04)) }
+            let e = left ? r.0 : r.0 + r.1; d = snap(e + d, except: s, !(isMain && left)) - e
+            var q = b; var clip: Clip?
+            Self.trim(&q, s, left, d) { clip = $0 }
+            q = m.anchored(from: b, to: q)
             live = q; reload()
             if isMain && left, let i = b.main.firstIndex(where: { $0.id == s.id }), let j = q.main.firstIndex(where: { $0.id == s.id }) { auto = true; scroll.contentOffset.x = off0 + CGFloat(q.main[j].dur - b.main[i].dur) * pps; auto = false; visible() }
-            if let st = still, st.1 == .video, stillTask == nil {
-                stillTask = Task { let i = await Media.still(st.0, st.2, max: 900, exact: false); await MainActor.run { if self.live != nil { self.m.trimImage = i }; self.stillTask = nil } }
-            }
+            if let c = clip, c.media.kind == .video { edge(q, c, left) }
         case .ended, .cancelled, .failed:
-            if var q = live { EditorModel.fixLanes(&q); live = nil; base = nil; m.edit { $0 = q } }
-            live = nil; m.trimImage = nil
-            if let r = m.range(s) { m.player.seek(min(m.p.duration, left ? r.0 + 0.001 : max(r.0, r.0 + r.1 - 1 / Double(m.p.fps)))) }
-            setNeedsLayout()
+            m.player.borde = false; edgeWant = nil; edgeGen = nil
+            let q = live, off = scroll.contentOffset.x
+            live = nil; base = nil
+            if var q, q != m.p {
+                EditorModel.fixLanes(&q)
+                // La línea se queda donde la has dejado: el cabezal pasa a marcar lo que tiene debajo
+                m.player.time = min(q.duration, max(0, abs(off - off0) < 0.5 ? m.player.time : Double((off + half) / pps)))
+                m.edit { $0 = q }
+            }
+            if !m.building { m.player.repaint() }
+            UIView.animate(withDuration: 0.2) { self.setNeedsLayout(); self.layoutIfNeeded() }
         default: break
         }
+    }
+    /// El fotograma del borde, ya con sus filtros y efectos. Solo uno a la vez: siempre gana la última posición del dedo
+    private func edge(_ q: Project, _ c: Clip, _ left: Bool) {
+        edgeWant = { [weak self] in
+            guard let s = self else { return }
+            let g = s.edgeGen ?? {
+                let g = AVAssetImageGenerator(asset: AVURLAsset(url: s.m.dir.appendingPathComponent(c.media.file))); g.appliesPreferredTrackTransform = true; g.maximumSize = CGSize(width: 1000, height: 1000)
+                let tol = CMTime(value: 1, timescale: 12); g.requestedTimeToleranceBefore = tol; g.requestedTimeToleranceAfter = tol; s.edgeGen = g; return g
+            }()
+            s.edgeBusy = true
+            g.generateCGImageAsynchronously(for: T(left ? c.srcStart : max(0, c.srcStart + c.srcDur - 0.04))) { im, _, _ in
+                DispatchQueue.main.async {
+                    s.edgeBusy = false
+                    if let im, s.live != nil {
+                        var n = q; n.texts = []; n.audios = []; n.layers = []; n.overlays = []
+                        var k = c; k.trans = nil; k.start = 0; k.animIn = nil; k.animOut = nil; k.cut = nil; n.main = [k]
+                        s.m.player.showEdge(n, dir: s.m.dir, clip: k.id, im, at: left ? 0 : max(0, k.dur - 0.002), size: q.canvasSize(short: s.m.previewShort))
+                    }
+                    if let w = s.edgeWant { s.edgeWant = nil; w() }
+                }
+            }
+        }
+        if !edgeBusy, let w = edgeWant { edgeWant = nil; w() }
     }
     static func trim(_ q: inout Project, _ s: Sel, _ left: Bool, _ dd: Double, _ still: (Clip) -> Void) {
         func clip(_ c: inout Clip, overlay: Bool) {
             let d0 = c.dur, rate = c.media.kind == .photo ? 1 : c.srcDur / d0
             var d = dd
-            if left {
+            func claves(_ d: Double) {
+                // El movimiento sigue igual en lo que queda: si se corta por medio, se guarda el valor justo del corte
+                let v = kfValue(c.kfs, base: c.xf, at: d), s = kfVolume(c.kfs, base: c.volume, at: d), corta = d > 0.02 && c.kfs.contains { $0.t < d - 0.02 } && !c.kfs.contains { abs($0.t - d) <= 0.02 }
+                let antes = c.kfs.last { $0.t < d }?.ease ?? "suave"
+                c.kfs = (corta ? [Keyframe(t: 0, v: v, volume: s, ease: antes)] : []) + c.kfs.map { var k = $0; k.t -= d; return k }.filter { $0.t > -0.02 }
+            }
+            if c.media.kind == .video, (c.curve?.count ?? 0) > 1 {
+                if left && overlay { d = max(d, -c.start) }
+                SpeedMap.trim(&c, left: left, d)
+                if left { d = d0 - c.dur; if overlay { c.start = max(0, c.start + d) }; claves(d) }
+            } else if left {
                 d = min(d, d0 - 0.1); if c.media.kind == .video { d = max(d, -c.srcStart / rate) }
                 if overlay { d = max(d, -c.start) }
                 if c.media.kind == .video { c.srcStart += d * rate }
                 c.srcDur -= d * rate; if overlay { c.start += d }
-                c.kfs = c.kfs.map { var k = $0; k.t -= d; return k }.filter { $0.t > -0.02 }
+                claves(d)
             } else {
                 d = max(d, 0.1 - d0); if c.media.kind == .video { d = min(d, (c.media.duration - c.srcStart - c.srcDur) / rate) }
                 c.srcDur += d * rate

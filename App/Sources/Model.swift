@@ -301,6 +301,42 @@ enum SpeedMap {
         }
         return c.srcStart + c.srcDur
     }
+    /// De segundo del original a segundo dentro del clip (lo contrario de `source`)
+    static func out(_ c: Clip, _ src: Double) -> Double {
+        if c.media.kind != .video { return 0 }
+        for s in segments(c) where src <= s.srcEnd { return max(0, s.out + (src - s.src) / max(1e-6, s.srcEnd - s.src) * (s.outEnd - s.out)) }
+        return c.dur
+    }
+    /// El trozo a…b de una curva, estirado a 0…1. Las velocidades de cada momento no cambian
+    static func crop(_ p: [SpeedPoint], _ a: Double, _ b: Double) -> [SpeedPoint] {
+        let w = max(1e-6, b - a)
+        return [SpeedPoint(x: 0, v: value(p, a))] + p.filter { $0.x > a + 0.004 && $0.x < b - 0.004 }.map { SpeedPoint(x: ($0.x - a) / w, v: $0.v) } + [SpeedPoint(x: 1, v: value(p, b))]
+    }
+    /// Acorta o alarga un clip con curva `d` segundos de la línea de tiempo por un lado, sin tocar la velocidad del resto
+    static func trim(_ c: inout Clip, left: Bool, _ d: Double) {
+        guard let p = c.curve, p.count > 1 else { return }
+        let D = c.dur, S = c.srcDur, want = max(0.1, left ? D - d : D + d)
+        if want < D {
+            var lo = 0.0, hi = 1.0      // parte que se queda
+            for _ in 0..<22 {
+                let k = (lo + hi) / 2, q = left ? crop(p, 1 - k, 1) : crop(p, 0, k)
+                if S * k * meanInverse(q) < want { lo = k } else { hi = k }
+            }
+            let k = max(0.002, hi)
+            c.curve = left ? crop(p, 1 - k, 1) : crop(p, 0, k)
+            if left { c.srcStart += S * (1 - k) }
+            c.srcDur = S * k
+        } else {
+            let v = left ? p[0].v : p[p.count - 1].v, free = left ? c.srcStart : c.media.duration - c.srcStart - S
+            let e = min(max(0, free), (want - D) * v), n = S + e
+            guard e > 1e-4 else { return }
+            var q = p.map { SpeedPoint(x: ($0.x * S + (left ? e : 0)) / n, v: $0.v) }
+            // Si el borde ya era recto basta con estirarlo; si no, se añade un tramo recto
+            if left { if p[1].v == v { q[0].x = 0 } else { q.insert(SpeedPoint(x: 0, v: v), at: 0) } }
+            else { if p[p.count - 2].v == v { q[q.count - 1].x = 1 } else { q.append(SpeedPoint(x: 1, v: v)) } }
+            c.curve = q; c.srcDur = n; if left { c.srcStart -= e }
+        }
+    }
     static let presets: [(String, String, [SpeedPoint])] = [
         ("montaje", "Montaje", [.init(x: 0, v: 1), .init(x: 0.2, v: 5), .init(x: 0.4, v: 0.5), .init(x: 0.6, v: 0.5), .init(x: 0.8, v: 5), .init(x: 1, v: 1)]),
         ("heroe", "Héroe", [.init(x: 0, v: 5), .init(x: 0.3, v: 5), .init(x: 0.45, v: 0.4), .init(x: 0.6, v: 0.4), .init(x: 0.75, v: 5), .init(x: 1, v: 5)]),

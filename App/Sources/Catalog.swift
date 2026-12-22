@@ -50,13 +50,14 @@ enum Catalog {
         film("f16", "16 mm", 1, suav: 0.32, hal: 0.5, temb: 0.4, parp: 0.3, suc: 0.3, ray: 0.12, vin: 0.35, desg: 0.12, bloom: 0.2, g(0.62, 2.3, 0.5, 0.32)),
         film("f16bn", "16 mm B/N", 5, suav: 0.3, hal: 0, temb: 0.4, parp: 0.3, suc: 0.3, ray: 0.12, vin: 0.35, bloom: 0.25, g(0.75, 2.4, 0.55, 0)),
         film("s8", "Super 8", 1, suav: 0.6, hal: 0.6, temb: 0.8, parp: 0.55, suc: 0.5, ray: 0.3, vin: 0.55, desg: 0.25, bloom: 0.25, marco: 1, g(0.8, 3.1, 0.6, 0.3, 18)),
-        film("f8", "8 mm", 3, suav: 0.78, hal: 0.5, temb: 1.0, parp: 0.7, suc: 0.7, ray: 0.5, vin: 0.65, desg: 0.35, bloom: 0.2, marco: 2, g(0.92, 3.7, 0.65, 0.25, 16)),
+        film("f8", "8 mm", 3, suav: 0.78, hal: 0.5, temb: 1.0, parp: 0.7, suc: 0.7, ray: 0.5, vin: 0.65, desg: 0.35, bloom: 0.2, g(0.92, 3.7, 0.65, 0.25, 16)),
         film("f35bn", "35 mm B/N", 5, suav: 0.1, hal: 0, temb: 0.18, parp: 0.12, suc: 0.1, vin: 0.25, g(0.6, 1.9, 0.5, 0)),
         film("diapo", "Diapositiva", 3, suav: 0.08, hal: 0.2, temb: 0, parp: 0, suc: 0.05, vin: 0.2, bloom: 0.1, g(0.26, 1.4, 0.3, 0.35)),
         film("caduca", "Bobina caducada", 4, suav: 0.45, hal: 0.3, temb: 0.6, parp: 0.5, suc: 0.7, ray: 0.5, vin: 0.45, desg: 0.5, bloom: 0.2, g(0.75, 2.7, 0.6, 0.4, 18)),
         film("mudo", "Cine mudo", 5, suav: 0.55, hal: 0, temb: 0.9, parp: 0.9, suc: 0.9, ray: 0.8, vin: 0.8, bloom: 0.2, marco: 4, g(0.8, 2.7, 0.6, 0, 16)),
 
         //                              def   sang  halo  ruido inest segui cabez pérd  desg  lín   entr
+        tape("vhslimpio", "VHS limpio", [0.55, 0.52, 0.55, 0.10, 0.10, 0.00, 0.00, 0.00, 0.32, 0.10, 0.30]),
         tape("vhs", "VHS",             [0.45, 0.50, 0.45, 0.45, 0.45, 0.00, 0.55, 0.25, 0.35, 0.30, 0.60]),
         tape("vhsep", "VHS larga duración", [0.20, 0.70, 0.60, 0.75, 0.65, 0.25, 0.75, 0.50, 0.55, 0.30, 0.70]),
         tape("vhsmal", "VHS gastada",  [0.15, 0.85, 0.65, 1.00, 0.95, 0.85, 1.00, 0.95, 0.85, 0.35, 0.80]),
@@ -82,6 +83,7 @@ enum Catalog {
         .init(id: "termica", name: "Térmica", cat: "Extra"), .init(id: "nocturna", name: "Visión nocturna", cat: "Extra"), .init(id: "negativo", name: "Negativo", cat: "Extra"), .init(id: "selectivo", name: "Solo rojo", cat: "Extra"), .init(id: "neon", name: "Bordes", cat: "Extra"), .init(id: "latido", name: "Latido", cat: "Extra"), .init(id: "cinta", name: "Desfile", cat: "Extra"),
     ]
     static let filmCats = ["Película", "Cinta", "Grano"], fxCats = ["Luz", "Óptica", "Cámara", "Digital", "Extra"]
+    static func analog(_ f: FXUse) -> Bool { fxDef(f.id).map { filmCats.contains($0.cat) } ?? false }
     static func fxDef(_ id: String) -> FXDef? { fx.first { $0.id == id } }
 
     static let trans: [FXDef] = [
@@ -100,8 +102,8 @@ enum Catalog {
     static let adjust: [(id: String, name: String, icon: String, bi: Bool)] = [
         ("expo", "Exposición", "sun.max", true), ("contraste", "Contraste", "circle.lefthalf.filled", true), ("luces", "Luces", "circle.bottomhalf.filled", true),
         ("sombras", "Sombras", "circle.tophalf.filled", true), ("blancos", "Blancos", "circle", true), ("negros", "Negros", "circle.fill", true),
-        ("sat", "Saturación", "drop.halffull", true), ("viveza", "Viveza", "paintpalette", true), ("temp", "Calidez", "thermometer.medium", true), ("tinte", "Tinte", "eyedropper.halffull", true),
-        ("nitidez", "Nitidez", "triangle", false), ("claridad", "Claridad", "aqi.medium", true), ("fade", "Desvanecer", "cloud.fog", false), ("vineta", "Viñeta", "circle.dashed", true), ("grano", "Grano", "circle.dotted", false),
+        ("sat", "Saturación", "drop.halffull", true), ("viveza", "Viveza", "paintpalette", true), ("temp", "Temperatura", "thermometer.medium", true), ("tinte", "Tinte", "eyedropper.halffull", true),
+        ("nitidez", "Nitidez", "triangle", false), ("claridad", "Claridad", "aqi.medium", true), ("limpia", "Reducción del ruido", "aqi.low", false), ("fade", "Atenuado", "cloud.fog", false), ("vineta", "Viñeta", "circle.dashed", true), ("grano", "Grano", "circle.dotted", false),
     ]
 
     /// Color por tonos: h0…h7 matiz, s0…s7 saturación, l0…l7 luminosidad

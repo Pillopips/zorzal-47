@@ -4,7 +4,7 @@ import re, os
 SRC=os.path.join(os.path.dirname(__file__),'..','App','Sources')
 def load():
     t=''
-    for f in ('Comun.h','Kernels.metal','Analogico.metal','Revelado.metal','Fugas.metal'): t+=open(os.path.join(SRC,f),encoding='utf-8').read()+'\n'
+    for f in ('Comun.h','Kernels.metal','Analogico.metal','Revelado.metal','Fugas.metal','Color.metal'): t+=open(os.path.join(SRC,f),encoding='utf-8').read()+'\n'
     t=re.sub(r'#include.*|#pragma.*|using namespace.*|typedef.*','',t); t=re.sub(r'//.*','',t)
     return t
 def expand(t):

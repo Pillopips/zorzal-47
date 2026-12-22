@@ -91,9 +91,42 @@ enum Prueba {
         return Renderer.shared.cg(r).map { CIImage(cgImage: $0, options: [.colorSpace: NSNull()]) } ?? r
     }
 
+    /// Recortar un clip con curva: lo que queda tiene que ir a la misma velocidad que antes
+    static func curvas() {
+        var peor = 0.0, dur = 0.0
+        for pr in SpeedMap.presets { for left in [true, false] { for q in [0.2, 0.7, 1.6] {
+            var c = Clip(media: MediaRef(file: "", kind: .video, duration: 20)); c.srcStart = 4; c.srcDur = 8; c.curve = pr.2
+            var n = c; SpeedMap.trim(&n, left: left, left ? q : -q); dur = max(dur, abs((c.dur - n.dur) - min(q, c.dur - 0.1)))
+            for i in 1..<20 { let t = n.dur * Double(i) / 20, a = SpeedMap.source(n, t), b = SpeedMap.source(c, left ? t + c.dur - n.dur : t); peor = max(peor, abs(a - b)) }
+            var x = c; SpeedMap.trim(&x, left: left, left ? -q : q); if x.dur <= c.dur || x.srcStart < -0.001 || x.srcStart + x.srcDur > 20.001 { log("FALLO alargar \(pr.0)") }
+            for i in 0...10 { let s = c.srcStart + c.srcDur * Double(i) / 10; if abs(SpeedMap.source(c, SpeedMap.out(c, s)) - s) > 0.01 { log("FALLO ida y vuelta \(pr.0)") } }
+        } } }
+        log(String(format: "recortar con curva: se desvía %.2f s del original como mucho, duración ±%.3f", peor, dur))
+        var c = Clip(media: MediaRef(file: "", kind: .video, duration: 20)); c.srcDur = 10; c.kfs = [Keyframe(t: 0, v: Xform()), Keyframe(t: 4, v: Xform(scale: 3), ease: "lineal")]
+        var p = Project(); p.main = [c]; TimelineUIView.trim(&p, .main(c.id), true, 2) { _ in }
+        log(String(format: "recortar por la izquierda: empieza en %.2f, dura %.2f, claves %@", p.main[0].srcStart, p.main[0].dur, p.main[0].kfs.map { String(format: "%.1f→%.2f", $0.t, $0.v.scale) }.joined(separator: " ")))
+    }
+    /// Milisegundos por fotograma con todo puesto: como estaba, y con la vista previa nueva
+    static func rendimiento(_ p0: Project, _ d: URL) async -> String {
+        var p = p0; p.main = [p0.main[0]]; p.main[0].trans = nil; p.main[0].fx = [FXUse(id: "glitch"), FXUse(id: "vhs", k: 1)]; p.main[0].filter = FilterUse(id: "v:KP4", k: 1, luz: 0.5); p.main[0].adjust = ["contraste": 0.2, "h4": -0.4, "cm1": -0.05]
+        var l = LayerFX(); l.fx = FXUse(id: "g16", k: 1); l.dur = 10; p.layers = [l]; p.overlays = []
+        let sz = p.canvasSize(short: 720), src = CIImage(cgImage: Renderer.shared.cg(small("f1.jpg", CGSize(width: 1080, height: 1920)))!, options: [.colorSpace: NSNull()])
+        var pb: CVPixelBuffer?; CVPixelBufferCreate(nil, Int(sz.width), Int(sz.height), kCVPixelFormatType_32BGRA, [kCVPixelBufferMetalCompatibilityKey as String: true, kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any]()] as CFDictionary, &pb)
+        guard let pb else { return "sin memoria" }
+        func mide(_ plan: RenderPlan, _ ctx: CIContext) -> Double {
+            plan.sueltas = [p.main[0].id: src]
+            func uno(_ i: Int) { autoreleasepool { let g = Renderer.shared.frame(plan, at: Double(i) / 30) { _ in nil }; if let t = try? ctx.startTask(toRender: g, from: CGRect(origin: .zero, size: plan.size), to: { let q = CIRenderDestination(pixelBuffer: pb); q.colorSpace = nil; return q }(), at: .zero) { _ = try? t.waitUntilCompleted() } } }
+            for i in 0..<4 { uno(i) }
+            let t = Date(); for i in 4..<24 { uno(i) }
+            return Date().timeIntervalSince(t) / 20 * 1000
+        }
+        let a = RenderPlan(project: p, size: sz, dir: d, final: false)
+        return String(format: "antes %.1f ms · ahora %.1f ms · al 70 %% %.1f ms · al 48 %% %.1f ms", mide(a, Renderer.shared.ctx), mide(a, Renderer.shared.ligero), mide(a.scaled(0.7), Renderer.shared.ligero), mide(a.scaled(0.48), Renderer.shared.ligero))
+    }
+
     static func motor() async {
         let R = Renderer.shared
-        log(out.path); log("núcleos \(R.kernelCount) de \(Catalog.fx.filter { $0.kind == .simple }.count + Catalog.trans.count + 13)")
+        log(out.path); log("núcleos \(R.kernelCount) de \(Catalog.fx.filter { $0.kind == .simple }.count + Catalog.trans.count + 15)")
         let S = CGSize(width: 180, height: 320), a = small("f1.jpg", S), b = small("f2.jpg", S), full = CGSize(width: 540, height: 960), A = small("f2.jpg", full)
         func down(_ i: CIImage) -> CIImage { R.cg(i.cropped(to: CGRect(origin: .zero, size: full))).map { CIImage(cgImage: $0, options: [.colorSpace: NSNull()]).applyingFilter("CILanczosScaleTransform", parameters: ["inputScale": 1 / 3.0]) } ?? i }
         sheet("efectos", Catalog.fx.map { ($0.name, down(R.effect(A, FXUse(id: $0.id, k: $0.kind == .simple ? 0.75 : 1), 0.37))) }, 11, S)
@@ -105,6 +138,8 @@ enum Prueba {
               + [("piel −", R.adjust(b, ["piel": -1], 0)), ("piel +", R.adjust(b, ["piel": 1], 0)), ("dividido", R.adjust(b, ["shS": 0.6, "hiS": 0.7], 0))], 10, S)
         sheet("marcos", Catalog.marcos.flatMap { d -> [(String, CIImage)] in [(d.name, down(R.marco(A, MarcoUse(id: d.id, color: d.color), 0))), (d.name + " 3", down(R.marco(A, MarcoUse(id: d.id, color: .white, semilla: 3), 0)))] }, 7, S)
         sheet("fugas", Catalog.trans.filter { $0.cat == "Fugas" }.flatMap { d -> [(String, CIImage?)] in [0.2, 0.36, 0.5, 0.64, 0.8].map { k in ("\(d.name) \(k)", R.transitionPreview(d.id, a, b, k)) } }, 10, S)
+        sheet("color", [("original", b), ("curva S", R.adjust(b, ["cm1": -0.08, "cm3": 0.08], 0)), ("rojo +", R.adjust(b, ["cr2": 0.15], 0)), ("azul", R.adjust(b, ["cb0": 0.12, "cb4": -0.12], 0)), ("lavado", R.adjust(b, ["cm0": 0.15, "cm4": -0.1], 0)), ("global", R.adjust(b, ["glT": 0.55, "glS": 0.7], 0)), ("ruedas", R.adjust(b, ["shT": 0.6, "shS": 0.6, "hiT": 0.1, "hiS": 0.6], 0)), ("ruido 80", R.adjust(b, ["limpia": 0.8], 0))], 8, S)
+        curvas()
         do { let t0 = Date(); _ = Losa.shared.get(tam: 1.3, agl: 0.2, corto: 1080); log(String(format: "losa de grano: %.0f ms", Date().timeIntervalSince(t0) * 1000)) }
         sheet("ajustes", Catalog.adjust.flatMap { d in [-0.8, 0.8].map { v in ("\(d.name) \(v)", R.adjust(b, [d.id: d.bi ? v : abs(v)], 0)) } }, 10, S)
         func txt(_ s: TextStyle, _ cap: Bool, _ f: (inout TextItem) -> Void = { _ in }) -> CIImage {
@@ -145,6 +180,7 @@ enum Prueba {
         await test("silencios") { "\(await Media.speech(f("voz.m4a"), from: 0, dur: 6).map { String(format: "%.2f-%.2f", $0.0, $0.1) })" }
         await test("ritmo") { "\(await Media.beats(f("musica.m4a"), fine: false).prefix(10).map { String(format: "%.2f", $0) })" }
         await test("leer") { let v = Media.voices(); let r = try await Media.speak("Hola, esto es una prueba", voice: v.first?.identifier ?? "", rate: 0.5, pitch: 1, dir: d); return "\(v.count) voces, \(r.1) s" }
+        await test("rendimiento") { await rendimiento(p, d) }
         await test("reproducir") {
             guard let bl = await Builder.build(p, dir: d, size: p.canvasSize(short: 720), fps: 30, final: false) else { return "no" }
             let pl = await MainActor.run { () -> Player in let q = Player(); q.load(bl, at: 0); q.play(); return q }
