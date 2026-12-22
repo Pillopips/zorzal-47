@@ -1,4 +1,4 @@
-name: IPA
+name: IPA 
 on:
   push:
     branches: [main, dev]
