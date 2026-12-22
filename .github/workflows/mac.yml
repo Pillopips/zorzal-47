@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 jobs:
   mac:
-    runs-on: macos-14
+    runs-on: macos-26
     timeout-minutes: 40
     permissions: { contents: write }
     steps:
@@ -19,7 +19,7 @@ jobs:
       - run: SOLO_MEDIOS=1 bash tools/prueba.sh
       - name: Compilar
         run: |
-          sudo xcode-select -s $(ls -d /Applications/Xcode_16*.app | sort -V | tail -1); xcodebuild -version
+          xcodebuild -version
           xcodebuild -project App/Zorzal.xcodeproj -scheme Zorzal -configuration Release -destination 'generic/platform=macOS,variant=Mac Catalyst' -derivedDataPath build SUPPORTS_MACCATALYST=YES CODE_SIGNING_ALLOWED=NO ARCHS=arm64 build > registro.log 2>&1 || (grep -E "error:" registro.log | sort -u | head -60; tail -4 registro.log; exit 1)
       - name: Probar
         run: |

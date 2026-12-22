@@ -282,7 +282,7 @@ enum Media {
         func drive(_ x: [Float], _ g: Float) -> [Float] { let n = tanh(g); return x.map { tanh($0 * g * 1.6) / n * 0.7 } }
         func ring(_ x: [Float], _ f: Double, _ w: Float) -> [Float] {
             var p = 0.0; let d = 2 * Double.pi * f / rate
-            return x.map { v in p += d; if p > 2 * .pi { p -= 2 * .pi }; return v * (1 - w) + v * w * 1.4 * Float(sin(p)) }
+            return x.map { (v: Float) -> Float in p += d; if p > 2 * .pi { p -= 2 * .pi }; let m = Float(sin(p)); return v * (1 - w) + v * w * 1.4 * m }
         }
         func echo(_ x: [Float], _ t: Double, _ fb: Float, _ w: Float) -> [Float] {
             let n = max(1, Int(t * rate)); var y = x, o = x
@@ -292,16 +292,19 @@ enum Media {
         /// Filtro clásico de segundo orden: 0 quita agudos, 1 quita graves, 2 realza una zona
         func filt(_ x: [Float], _ type: Int, _ f: Double, _ q: Double = 0.75, _ db: Double = 0) -> [Float] {
             let w = 2 * Double.pi * f / rate, c = cos(w), al = sin(w) / (2 * q), A = pow(10, db / 40)
-            var b = (0.0, 0.0, 0.0), a = (1.0, 0.0, 0.0)
+            var b: (Double, Double, Double) = (0, 0, 0), a: (Double, Double, Double) = (1, 0, 0)
             switch type {
             case 0: b = ((1 - c) / 2, 1 - c, (1 - c) / 2); a = (1 + al, -2 * c, 1 - al)
             case 1: b = ((1 + c) / 2, -(1 + c), (1 + c) / 2); a = (1 + al, -2 * c, 1 - al)
             default: b = (1 + al * A, -2 * c, 1 - al * A); a = (1 + al / A, -2 * c, 1 - al / A)
             }
             var x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0
-            return x.map { v in
-                let i = Double(v), o = (b.0 * i + b.1 * x1 + b.2 * x2 - a.1 * y1 - a.2 * y2) / a.0
-                x2 = x1; x1 = i; y2 = y1; y1 = o; return Float(o)
+            return x.map { (v: Float) -> Float in
+                let i = Double(v)
+                var o: Double = b.0 * i
+                o += b.1 * x1; o += b.2 * x2; o -= a.1 * y1; o -= a.2 * y2; o /= a.0
+                x2 = x1; x1 = i; y2 = y1; y1 = o
+                return Float(o)
             }
         }
         /// Reverberación: ocho ecos en paralelo con agudos apagados y cuatro difusores
@@ -315,7 +318,8 @@ enum Media {
                 var buf = [Float](repeating: 0, count: n), k = 0
                 for i in sum.indices { let o = buf[k], v = sum[i]; buf[k] = v + o * 0.5; sum[i] = o - v; k += 1; if k == n { k = 0 } }
             }
-            return zip(x, sum).map { $0 * (1 - w * 0.5) + $1 * w * 3 }
+            let dry = 1 - w * 0.5, wet = w * 3
+            return zip(x, sum).map { (p: Float, q: Float) -> Float in p * dry + q * wet }
         }
         var o: [Float]
         switch id {
