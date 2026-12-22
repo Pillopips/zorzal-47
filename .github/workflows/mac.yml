@@ -14,11 +14,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: brew install xcodegen ffmpeg
       - run: |
-          sed -i '' 's/    TARGETED_DEVICE_FAMILY: "1"/    TARGETED_DEVICE_FAMILY: "1,2"\
-    SUPPORTS_MACCATALYST: YES/' App/project.yml
-          sed -i '' 's/        PRODUCT_BUNDLE_IDENTIFIER: com.pillopips.zorzal47$/        PRODUCT_BUNDLE_IDENTIFIER: com.pillopips.zorzal47\
-        SUPPORTS_MACCATALYST: YES/' App/project.yml
-          cat App/project.yml | head -50; cd App && xcodegen generate
+          perl -pi -e 's/^(\s+)PRODUCT_BUNDLE_IDENTIFIER: com.pillopips.zorzal47$/$1PRODUCT_BUNDLE_IDENTIFIER: com.pillopips.zorzal47\n$1SUPPORTS_MACCATALYST: "YES"/' App/project.yml
+          grep -n CATALYST App/project.yml; cd App && xcodegen generate
       - run: SOLO_MEDIOS=1 bash tools/prueba.sh
       - name: Compilar
         run: |
