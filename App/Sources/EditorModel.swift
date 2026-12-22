@@ -66,15 +66,29 @@ final class EditorModel: ObservableObject {
     func anchored(from a: Project, to b: Project) -> Project {
         guard a.main != b.main, !a.main.isEmpty else { return b }
         let s0 = a.mainStarts(), s1 = b.mainStarts()
-        var pos: [String: Double] = [:]; for (i, c) in b.main.enumerated() { pos[c.id] = s1[i] }
-        func shift(_ t: Double) -> Double {
-            guard let i = s0.lastIndex(where: { $0 <= t + 1e-6 }), t < s0[i] + a.main[i].dur, let n = pos[a.main[i].id] else { return 0 }
-            return n - s0[i]
+        var pos: [String: (Double, Clip)] = [:]; for (i, c) in b.main.enumerated() { pos[c.id] = (s1[i], c) }
+        /// Dónde queda ahora lo que estaba en t: pegado al mismo momento del vídeo, aunque cambien la velocidad o el recorte
+        func shift(_ t: Double, _ e: Double? = nil) -> Double {
+            guard let i = s0.lastIndex(where: { $0 <= t + 1e-6 }), t < s0[i] + a.main[i].dur, let (n, c) = pos[a.main[i].id] else { return 0 }
+            let o = a.main[i], x = e ?? t, l = x - s0[i]
+            if c.media.kind != .video || c.media.file != o.media.file || (c.srcStart == o.srcStart && c.srcDur == o.srcDur && c.speed == o.speed && c.curve == o.curve) { return n - s0[i] }
+            if l >= o.dur { return n + c.dur + (l - o.dur) - x }
+            return n + SpeedMap.out(c, SpeedMap.source(o, l)) - x
         }
         var n = b
         let ov = Dictionary(a.overlays.map { ($0.id, $0.start) }, uniquingKeysWith: { x, _ in x }), tx = Dictionary(a.texts.map { ($0.id, $0.start) }, uniquingKeysWith: { x, _ in x }), la = Dictionary(a.layers.map { ($0.id, $0.start) }, uniquingKeysWith: { x, _ in x })
         for i in n.overlays.indices where ov[n.overlays[i].id] == n.overlays[i].start { n.overlays[i].start = max(0, n.overlays[i].start + shift(n.overlays[i].start)) }
         for i in n.texts.indices where tx[n.texts[i].id] == n.texts[i].start { n.texts[i].start = max(0, n.texts[i].start + shift(n.texts[i].start)) }
+        // Los subtítulos además se estiran o encogen con la voz, y desaparecen si se corta su trozo
+        var fuera: Set<String> = []
+        for o in a.texts where o.caption {
+            guard let i = n.texts.firstIndex(where: { $0.id == o.id }), n.texts[i].text == o.text else { continue }
+            let s = o.start + shift(o.start), e = o.start + o.dur + shift(o.start, o.start + o.dur), k = (e - s) / max(0.01, o.dur)
+            guard abs(k - 1) > 0.001, abs(n.texts[i].start - max(0, s)) < 0.001 else { continue }
+            if e - s < 0.08 { fuera.insert(o.id); continue }
+            n.texts[i].dur = e - s; n.texts[i].words = o.words.map { WordT(s: $0.s, t: $0.t * k, d: $0.d * k) }
+        }
+        if !fuera.isEmpty { n.texts.removeAll { fuera.contains($0.id) } }
         for i in n.layers.indices where la[n.layers[i].id] == n.layers[i].start { n.layers[i].start = max(0, n.layers[i].start + shift(n.layers[i].start)) }
         Self.fixLanes(&n)
         return n
@@ -314,6 +328,7 @@ final class EditorModel: ObservableObject {
     }
     func addAudio(file: String, name: String, kind: String, dur: Double, at t: Double? = nil) {
         var a = AudioItem(file: file, name: name); a.kind = kind; a.start = t ?? min(time, max(0, p.duration - 0.05)); a.fileDur = dur; a.srcDur = dur
+        if kind == "musica", t == nil, a.start > p.duration - 0.6 { a.start = 0 }       // con la línea al final, la canción va desde el principio
         if kind == "musica", !p.main.isEmpty { a.srcDur = min(dur, max(0.5, p.duration - a.start)) }
         edit { q in a.lane = Self.freeLane(q.audios.map { ($0.lane, $0.start, $0.dur) }, a.start, a.dur); q.audios.append(a) }
         sel = .audio(a.id)

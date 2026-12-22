@@ -589,7 +589,7 @@ struct AdjustPanel: View {
             HStack(spacing: 0) {
                 VStack(spacing: 8) { ForEach(0..<4, id: \.self) { i in
                     let q = Self.zonas[i], on = zona == i
-                    Button { zona = i } label: { HStack(spacing: 8) { Circle().fill(val(q.2) > 0 ? Color(hue: val(q.1), saturation: 0.4 + 0.6 * val(q.2), brightness: 1) : Color.gray.opacity(0.5)).frame(width: 13, height: 13); Text(q.0).font(.system(size: 13, weight: .semibold)); Spacer(minLength: 0) }.padding(.horizontal, 11).foregroundStyle(on ? .black : .white).frame(width: 104, height: 40).background(on ? Color.white : .chip, in: RoundedRectangle(cornerRadius: 11)) }.buttonStyle(.plain).accessibilityLabel(q.0)
+                    Button { zona = i } label: { HStack(spacing: 8) { Circle().fill(val(q.2) > 0 ? Color(hue: val(q.1), saturation: 0.4 + 0.6 * val(q.2), brightness: 1) : Color.gray.opacity(0.5)).frame(width: 13, height: 13); Text(q.0).font(.system(size: 13, weight: .semibold)).lineLimit(1).fixedSize(); Spacer(minLength: 0) }.padding(.horizontal, 10).foregroundStyle(on ? .black : .white).frame(width: 104, height: 40).background(on ? Color.white : .chip, in: RoundedRectangle(cornerRadius: 11)) }.buttonStyle(.plain).accessibilityLabel(q.0)
                 } }
                 GeometryReader { g in
                     let cx = Double(g.size.width) / 2, cy = Double(g.size.height) / 2, R = min(cx, cy), C = CGPoint(x: cx, y: cy), an = t * 2 * Double.pi, rr = s * (R - 6)

@@ -294,6 +294,7 @@ struct EditorView: View {
             }
         }
         .ignoresSafeArea(edges: full ? .all : [])
+        .ignoresSafeArea(.keyboard, edges: m.panel.map { [.adjust, .layerAdjust].contains($0) } ?? false ? .bottom : [])     // al escribir un número la pantalla no se aplasta
         .background((full ? Color.black : Color.ebg).ignoresSafeArea())
         .animation(.snappy(duration: 0.22), value: m.panel)
         .preferredColorScheme(.dark).tint(.white)

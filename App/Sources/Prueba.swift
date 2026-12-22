@@ -106,22 +106,33 @@ enum Prueba {
         var p = Project(); p.main = [c]; TimelineUIView.trim(&p, .main(c.id), true, 2) { _ in }
         log(String(format: "recortar por la izquierda: empieza en %.2f, dura %.2f, claves %@", p.main[0].srcStart, p.main[0].dur, p.main[0].kfs.map { String(format: "%.1f→%.2f", $0.t, $0.v.scale) }.joined(separator: " ")))
     }
-    /// Milisegundos por fotograma con todo puesto: como estaba, y con la vista previa nueva
+    /// Milisegundos por fotograma con todo puesto: como estaba, y con la vista previa nueva (dos a la vez y tamaño a medida)
     static func rendimiento(_ p0: Project, _ d: URL) async -> String {
-        var p = p0; p.main = [p0.main[0]]; p.main[0].trans = nil; p.main[0].fx = [FXUse(id: "glitch"), FXUse(id: "vhs", k: 1)]; p.main[0].filter = FilterUse(id: "v:KP4", k: 1, luz: 0.5); p.main[0].adjust = ["contraste": 0.2, "h4": -0.4, "cm1": -0.05]
-        var l = LayerFX(); l.fx = FXUse(id: "g16", k: 1); l.dur = 10; p.layers = [l]; p.overlays = []
-        let sz = p.canvasSize(short: 720), src = CIImage(cgImage: Renderer.shared.cg(small("f1.jpg", CGSize(width: 1080, height: 1920)))!, options: [.colorSpace: NSNull()])
-        var pb: CVPixelBuffer?; CVPixelBufferCreate(nil, Int(sz.width), Int(sz.height), kCVPixelFormatType_32BGRA, [kCVPixelBufferMetalCompatibilityKey as String: true, kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any]()] as CFDictionary, &pb)
-        guard let pb else { return "sin memoria" }
-        func mide(_ plan: RenderPlan, _ ctx: CIContext) -> Double {
-            plan.sueltas = [p.main[0].id: src]
-            func uno(_ i: Int) { autoreleasepool { let g = Renderer.shared.frame(plan, at: Double(i) / 30) { _ in nil }; if let t = try? ctx.startTask(toRender: g, from: CGRect(origin: .zero, size: plan.size), to: { let q = CIRenderDestination(pixelBuffer: pb); q.colorSpace = nil; return q }(), at: .zero) { _ = try? t.waitUntilCompleted() } } }
-            for i in 0..<4 { uno(i) }
-            let t = Date(); for i in 4..<24 { uno(i) }
-            return Date().timeIntervalSince(t) / 20 * 1000
+        let sz = p0.canvasSize(short: 720), src = CIImage(cgImage: Renderer.shared.cg(small("f1.jpg", CGSize(width: 1080, height: 1920)))!, options: [.colorSpace: NSNull()]), R = Renderer.shared
+        let pbs = (0..<3).compactMap { _ -> CVPixelBuffer? in var pb: CVPixelBuffer?; CVPixelBufferCreate(nil, Int(sz.width), Int(sz.height), kCVPixelFormatType_32BGRA, [kCVPixelBufferMetalCompatibilityKey as String: true, kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any]()] as CFDictionary, &pb); return pb }
+        guard pbs.count == 3 else { return "sin memoria" }
+        func plan(_ f: (inout Clip, inout [LayerFX]) -> Void, _ k: Double = 1) -> RenderPlan {
+            var p = p0; p.main = [p0.main[0]]; p.overlays = []; p.layers = []; p.main[0].trans = nil; p.main[0].fx = []; p.main[0].filter = nil; p.main[0].adjust = [:]; p.texts = []
+            f(&p.main[0], &p.layers); var q = RenderPlan(project: p, size: sz, dir: d, final: false); if k < 1 { q = q.scaled(k) }; q.sueltas = [p.main[0].id: src]; return q
         }
-        let a = RenderPlan(project: p, size: sz, dir: d, final: false)
-        return String(format: "antes %.1f ms · ahora %.1f ms · al 70 %% %.1f ms · al 48 %% %.1f ms", mide(a, Renderer.shared.ctx), mide(a, Renderer.shared.ligero), mide(a.scaled(0.7), Renderer.shared.ligero), mide(a.scaled(0.48), Renderer.shared.ligero))
+        func todo(_ c: inout Clip, _ l: inout [LayerFX]) { c.fx = [FXUse(id: "glitch"), FXUse(id: "vhs", k: 1)]; c.filter = FilterUse(id: "v:KP4", k: 1, luz: 0.5); c.adjust = ["contraste": 0.2, "h4": -0.4, "cm1": -0.05]; var x = LayerFX(); x.fx = FXUse(id: "g16", k: 1); x.dur = 10; l = [x] }
+        func tarea(_ q: RenderPlan, _ c: CIContext, _ i: Int) -> CIRenderTask? { let g = R.frame(q, at: Double(i) / 30) { _ in nil }, o = CIRenderDestination(pixelBuffer: pbs[i % 3]); o.colorSpace = nil; return try? c.startTask(toRender: g, from: CGRect(origin: .zero, size: q.size), to: o, at: .zero) }
+        var cpu = 0.0
+        /// uno detrás de otro, o con dos en marcha
+        func mide(_ q: RenderPlan, _ c: CIContext, doble: Bool) -> Double {
+            for i in 0..<4 { autoreleasepool { _ = try? tarea(q, c, i)?.waitUntilCompleted() } }
+            let t = Date(); var antes: CIRenderTask?; cpu = 0
+            for i in 4..<34 { autoreleasepool {
+                let t1 = Date(), n = tarea(q, c, i); cpu += Date().timeIntervalSince(t1) / 30 * 1000
+                if doble { _ = try? antes?.waitUntilCompleted(); antes = n } else { _ = try? n?.waitUntilCompleted() }
+            } }
+            _ = try? antes?.waitUntilCompleted(); return Date().timeIntervalSince(t) / 30 * 1000
+        }
+        var s: [String] = []
+        for (n, f) in [("nada", { _, _ in }), ("glitch", { c, _ in c.fx = [FXUse(id: "glitch")] }), ("vhs", { c, _ in c.fx = [FXUse(id: "vhs", k: 1)] }), ("filtro", { c, _ in c.filter = FilterUse(id: "v:KP4", k: 1, luz: 0.5) }), ("ajustes", { c, _ in c.adjust = ["contraste": 0.2, "h4": -0.4, "cm1": -0.05] }), ("grano 16", { c, _ in c.fx = [FXUse(id: "g16", k: 1)] }), ("grano foto", { c, _ in c.fx = [FXUse(id: "mmedio", k: 1)] }), ("35 mm", { c, _ in c.fx = [FXUse(id: "f35", k: 1)] })] as [(String, (inout Clip, inout [LayerFX]) -> Void)] { let v = mide(plan(f), R.ligero, doble: false); s.append(String(format: "%@ %.1f (cpu %.1f)", n, v, cpu)) }
+        log("  por separado: " + s.joined(separator: " · "))
+        let a = mide(plan(todo), R.ctx, doble: false), b = mide(plan(todo), R.ligero, doble: true), c7 = mide(plan(todo, 0.7), R.ligero, doble: true), c5 = mide(plan(todo, 0.48), R.ligero, doble: true)
+        return String(format: "todo junto: antes %.1f ms · ahora %.1f ms · al 70 %% %.1f ms · al 48 %% %.1f ms (cpu %.1f)", a, b, c7, c5, cpu)
     }
 
     static func motor() async {

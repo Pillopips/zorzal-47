@@ -50,7 +50,7 @@ final class Toques: XCTestCase {
         toca("Equilibrio de blancos"); mueve("Temperatura", 0.8); foto("d3-blancos"); toca("Tono, saturación y luminosidad"); sleep(1); toca("Aguamarina"); mueve("Tono", 0.9); foto("d4-tonos")
         toca("Estilo"); mueve("Reducción del ruido", 0.6); foto("d5-estilo"); toca("Ruedas"); sleep(1); p(0.75, 0.72).press(forDuration: 0.1, thenDragTo: p(0.82, 0.74)); sleep(1); foto("d6-ruedas")
         toca("Curvas"); sleep(1); p(0.42, 0.78).press(forDuration: 0.1, thenDragTo: p(0.42, 0.83)); sleep(1); foto("d7-curvas"); toca("Curva Azul"); sleep(1); p(0.26, 0.84).press(forDuration: 0.1, thenDragTo: p(0.26, 0.79)); sleep(1); foto("d8-azul")
-        toca("Guardar ajuste"); sleep(1); foto("d9-guardar"); toca("Guardar"); sleep(1); toca("Guardados"); sleep(1); foto("d10-guardados"); toca("Hecho"); sleep(1)
+        toca("Guardar ajuste"); sleep(2); if app.buttons["Continue"].exists { app.buttons["Continue"].tap(); sleep(1) }; foto("d9-guardar"); app.alerts.buttons["Guardar"].firstMatch.tap(); sleep(1); toca("Guardados"); sleep(1); foto("d10-guardados"); toca("Hecho"); sleep(1)
         toca("Eliminar"); sleep(1); XCTAssertEqual(app.state, .runningForeground)
     }
     func testVelocidad() {
@@ -60,14 +60,17 @@ final class Toques: XCTestCase {
     }
     func testNuevo() {
         // recortar por la izquierda y por la derecha
-        p(0.42, 0.845).tap(); sleep(1); p(0.14, 0.845).press(forDuration: 0.1, thenDragTo: p(0.3, 0.845)); sleep(2); foto("f1-recorte-izq")
-        barra("Copiar ajustes"); sleep(1); foto("f2-copiar"); p(0.9, 0.7).tap(); sleep(1); foto("f3-otro"); if app.buttons["Pegar en todos"].isEnabled { toca("Pegar en todos"); sleep(2) }; foto("f4-pegado"); toca("Hecho"); sleep(1)
+        p(0.42, 0.845).tap(); sleep(1); p(0.243, 0.845).press(forDuration: 0.1, thenDragTo: p(0.4, 0.845)); sleep(2); foto("f1-recorte-izq")
+        barra("Copiar ajustes"); sleep(1); foto("f2-copiar"); p(0.95, 0.7).tap(); sleep(2); foto("f3-otro"); toca("Pegar en este clip"); sleep(2); foto("f4-pegado"); toca("Hecho"); sleep(1)
         p(0.5, 0.3).tap(); sleep(1); p(0.03, 0.5).tap(); sleep(1)
         toca("Pantalla completa"); sleep(2); foto("f5-completa"); sleep(3); foto("f6-completa-limpia"); p(0.5, 0.5).tap(); sleep(1); foto("f7-mandos"); toca("Salir de pantalla completa"); sleep(2); foto("f8-vuelta")
         toca("Audio"); sleep(1); toca("Archivos"); sleep(5); foto("g1-archivos")
         for n in ["Explorar", "Browse"] where app.buttons[n].exists { app.buttons[n].firstMatch.tap(); sleep(2) }
         for n in ["En mi iPhone", "On My iPhone", "PipsVids", "prueba", "musica", "musica.m4a"] { let c = app.cells.containing(NSPredicate(format: "label CONTAINS[c] %@", n)).firstMatch, s = app.staticTexts[n].firstMatch; if c.exists { c.tap(); sleep(2) } else if s.exists { s.tap(); sleep(2) } }
         sleep(3); foto("g2-musica"); XCTAssertEqual(app.state, .runningForeground)
+    }
+    func testTransicion() {
+        toca("Transición"); sleep(4); toca("Fugas"); sleep(3); toca("Haz"); sleep(1); foto("i1-haz"); sleep(3); mueve("Duración", 0.8); foto("i2-moviendo"); sleep(1); foto("i3-suena"); sleep(4); foto("i4-parada"); mueve("Duración", 0.3); sleep(5); foto("i5-corta"); toca("Hecho"); sleep(1); XCTAssertEqual(app.state, .runningForeground)
     }
     func testFiltros() {
         p(0.42, 0.845).tap(); sleep(1); barra("Filtros"); sleep(8); foto("h1-filtros"); toca("Recetas"); sleep(4); toca("Gold 200"); sleep(2); foto("h2-receta"); toca("Hecho"); sleep(1)
