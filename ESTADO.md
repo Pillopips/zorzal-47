@@ -21,3 +21,12 @@ Después: Android y navegador.
 - `Renderer.swift` pinta un fotograma; `TextRender.swift` los textos; `Engine.swift` monta, reproduce y exporta; `Media.swift` importa, quita fondo, invierte, voces, ritmo, subtítulos.
 - `EditorModel.swift` (acciones y deshacer), `TimelineView.swift`, `EditorView.swift`, `Panels.swift`, `Home.swift`, `Camera.swift`.
 - `Prueba.swift` y `Toques/`: pruebas automáticas; no van en el IPA.
+
+## Versión 0.2 (primera para instalar)
+Comprobado en máquina: montaje, 98 efectos y transiciones, exportar 1080p, invertir, quitar fondo en foto y vídeo (también vídeo girado), voces, silencios, ritmo, texto a voz, y en el simulador dividir, recortar, reordenar, deshacer, texto, fotogramas clave y paneles.
+
+Por comprobar en el iPhone (aquí no se puede): cámara, subtítulos automáticos, grabar voz, importar desde Fotos, vídeos HDR del iPhone, fluidez en 4K y con varios efectos, guardar en Fotos.
+
+Ideas siguientes: cámara lenta fluida, estabilizar, plantillas, filtros de Editor 2, aprender del uso real.
+
+Workflows: `ipa.yml` (main y dev), `mac.yml` (quitar fondo, exportar; resultados en `capturas-mac`), `prueba.yml` (pantallas; se lanza a mano con `gh workflow run prueba.yml --ref dev`). Si un trabajo sale «cancelled» sin pasos, GitHub no tenía Macs libres: relanzarlo.
