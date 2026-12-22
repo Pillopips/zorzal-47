@@ -116,7 +116,7 @@ enum Prueba {
         guard let p = await demo() else { return }
         let d = Store.dir(p.id); log(String(format: "proyecto: %.2f s, %d golpes", p.duration, p.audios[0].beats.count))
         let mac = env["MAC"] != nil
-        for (r, n) in mac ? [(1080, "export1080")] : [] {
+        for (r, n) in (mac ? [(1080, "export1080")] : [(Int, String)]()) {
             let t = Date()
             do {
                 log("· exportar"); let ex = Exporter(); var last = 0.0
@@ -134,7 +134,9 @@ enum Prueba {
         await test("fotograma recortado") {
             var q = p; let r = try await Media.matte(p.main[2], dir: d, mode: "persona") { _ in }
             for (i, s) in ["liso", "sombra", "no"].enumerated() { var c = q.main[2]; c.kfs = []; c.filter = nil; var k = CutUse(); k.matte = r.0; k.from = r.1; k.stroke = s; c.cut = k; q.main = [c]; q.overlays = []; q.texts = []; q.layers = []; q.canvas.color = RGBA(0.75, 0.2, 0.15)
-                if let u = await EditorModel.still(q, dir: d, at: 1, short: 540) { try? u.jpegData(compressionQuality: 0.85)?.write(to: out.appendingPathComponent("fondo\(i).jpg")) } ; q = p }
+                if let u = await EditorModel.still(q, dir: d, at: 1, short: 540) { try? u.jpegData(compressionQuality: 0.85)?.write(to: out.appendingPathComponent("fondo\(i).jpg")) }
+                q = p
+            }
             return "ok"
         }
         await test("recorte foto") { let m = try Media.cutPhoto(f("f2.jpg"), dir: d, mode: "objeto"); try? FileManager.default.copyItem(at: d.appendingPathComponent(m.file), to: out.appendingPathComponent("recorte.png")); return m.file }
