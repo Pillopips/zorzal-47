@@ -265,37 +265,61 @@ struct CropView: View {
     @State private var rot = 0.0
     var body: some View {
         VStack(spacing: 14) {
-            HStack { Button("Cancelar") { dismiss() }; Spacer(); Text("Recortar").font(.headline); Spacer(); Button("Hecho") { m.editClip { $0.crop = r; $0.xf.rot = rot }; dismiss() }.fontWeight(.bold) }.padding(.horizontal, 16).frame(height: 46)
-            GeometryReader { g in
-                if let i = img {
-                    let a = i.size.width / i.size.height, w = min(g.size.width - 40, g.size.height * a), h = w / a
-                    ZStack(alignment: .topLeading) {
-                        Image(uiImage: i).resizable().frame(width: w, height: h)
-                        Path { p in p.addRect(CGRect(x: 0, y: 0, width: w, height: h)); p.addRect(CGRect(x: r.x * w, y: r.y * h, width: r.w * w, height: r.h * h)) }.fill(.black.opacity(0.6), style: .init(eoFill: true)).allowsHitTesting(false)
-                        ZStack { Rectangle().stroke(.white, lineWidth: 1.5)
-                            Path { p in for k in 1...2 { let x = r.w * w * Double(k) / 3, y = r.h * h * Double(k) / 3; p.move(to: .init(x: x, y: 0)); p.addLine(to: .init(x: x, y: r.h * h)); p.move(to: .init(x: 0, y: y)); p.addLine(to: .init(x: r.w * w, y: y)) } }.stroke(.white.opacity(0.35), lineWidth: 0.7) }
-                            .frame(width: r.w * w, height: r.h * h).contentShape(Rectangle()).offset(x: r.x * w, y: r.y * h)
-                            .gesture(DragGesture().onChanged { d in r.x = min(1 - r0.w, max(0, r0.x + d.translation.width / w)); r.y = min(1 - r0.h, max(0, r0.y + d.translation.height / h)) }.onEnded { _ in r0 = r })
-                        ForEach(0..<4, id: \.self) { c in
-                            let l = c % 2 == 0, t = c < 2
-                            Circle().fill(.white).frame(width: 18).padding(14).contentShape(Rectangle()).position(x: (l ? r.x : r.x + r.w) * w, y: (t ? r.y : r.y + r.h) * h)
-                                .gesture(DragGesture(coordinateSpace: .named("c")).onChanged { d in corner(l, t, d.location.x / w, d.location.y / h, a) }.onEnded { _ in r0 = r })
-                        }
-                    }.frame(width: w, height: h).coordinateSpace(name: "c").position(x: g.size.width / 2, y: g.size.height / 2)
-                }
-            }
+            header
+            GeometryReader { g in if let i = img { area(i, g.size) } }
             Row(name: "Girar", value: rot, range: -180...180, show: { "\(Int($0))°" }, reset: 0) { rot = $0 }
-            Chips(items: [(0.0, "Libre"), (-1, "Original"), (9 / 16.0, "9:16"), (3 / 4.0, "3:4"), (4 / 5.0, "4:5"), (1, "1:1"), (4 / 3.0, "4:3"), (16 / 9.0, "16:9")], on: ratio) { x in
-                ratio = x; guard let i = img else { return }
-                if x < 0 { r = CropRect(); ratio = 0 } else if x > 0 { let a = i.size.width / i.size.height; if x > a { r.w = 1; r.h = a / x } else { r.h = 1; r.w = x / a }; r.x = (1 - r.w) / 2; r.y = (1 - r.h) / 2 }
-                r0 = r
-            }.padding(.bottom, 20)
+            Chips(items: Self.ratios, on: ratio) { pick($0) }.padding(.bottom, 20)
         }.foregroundStyle(.white).background(Color.ebg.ignoresSafeArea()).preferredColorScheme(.dark)
         .task {
             guard let c = m.clip else { return }; r = c.crop; r0 = r; rot = c.xf.rot
             let u = m.dir.appendingPathComponent(c.media.file)
             img = c.media.kind == .photo ? UIImage(contentsOfFile: u.path) : await Media.still(u, SpeedMap.source(c, m.localT), max: 1600)
         }
+    }
+    static let ratios: [(Double, String)] = [(0, "Libre"), (-1, "Original"), (0.5625, "9:16"), (0.75, "3:4"), (0.8, "4:5"), (1, "1:1"), (4.0 / 3.0, "4:3"), (16.0 / 9.0, "16:9")]
+    var header: some View {
+        HStack {
+            Button("Cancelar") { dismiss() }; Spacer(); Text("Recortar").font(.headline); Spacer()
+            Button("Hecho") { m.editClip { $0.crop = r; $0.xf.rot = rot }; dismiss() }.fontWeight(.bold)
+        }.padding(.horizontal, 16).frame(height: 46)
+    }
+    func pick(_ x: Double) {
+        ratio = x; guard let i = img else { return }
+        if x < 0 { r = CropRect(); ratio = 0 } else if x > 0 {
+            let a = Double(i.size.width / i.size.height)
+            if x > a { r.w = 1; r.h = a / x } else { r.h = 1; r.w = x / a }
+            r.x = (1 - r.w) / 2; r.y = (1 - r.h) / 2
+        }
+        r0 = r
+    }
+    @ViewBuilder func area(_ i: UIImage, _ g: CGSize) -> some View {
+        let a = Double(i.size.width / i.size.height), w = min(Double(g.width) - 40, Double(g.height) * a), h = w / a
+        let box = CGRect(x: r.x * w, y: r.y * h, width: r.w * w, height: r.h * h)
+        ZStack(alignment: .topLeading) {
+            Image(uiImage: i).resizable().frame(width: w, height: h)
+            Path { p in p.addRect(CGRect(x: 0, y: 0, width: w, height: h)); p.addRect(box) }.fill(.black.opacity(0.6), style: FillStyle(eoFill: true)).allowsHitTesting(false)
+            thirds(box.size).frame(width: box.width, height: box.height).contentShape(Rectangle()).offset(x: box.minX, y: box.minY)
+                .gesture(DragGesture().onChanged { d in
+                    r.x = min(1 - r0.w, max(0, r0.x + Double(d.translation.width) / w)); r.y = min(1 - r0.h, max(0, r0.y + Double(d.translation.height) / h))
+                }.onEnded { _ in r0 = r })
+            ForEach(0..<4, id: \.self) { c in handle(c, box, w, h, a) }
+        }.frame(width: w, height: h).coordinateSpace(name: "c").position(x: g.width / 2, y: g.height / 2)
+    }
+    func thirds(_ z: CGSize) -> some View {
+        ZStack {
+            Rectangle().stroke(.white, lineWidth: 1.5)
+            Path { p in
+                for k in 1...2 {
+                    let x = z.width * CGFloat(k) / 3, y = z.height * CGFloat(k) / 3
+                    p.move(to: CGPoint(x: x, y: 0)); p.addLine(to: CGPoint(x: x, y: z.height)); p.move(to: CGPoint(x: 0, y: y)); p.addLine(to: CGPoint(x: z.width, y: y))
+                }
+            }.stroke(.white.opacity(0.35), lineWidth: 0.7)
+        }
+    }
+    func handle(_ c: Int, _ b: CGRect, _ w: Double, _ h: Double, _ a: Double) -> some View {
+        let l = c % 2 == 0, t = c < 2
+        return Circle().fill(.white).frame(width: 18).padding(14).contentShape(Rectangle()).position(x: l ? b.minX : b.maxX, y: t ? b.minY : b.maxY)
+            .gesture(DragGesture(coordinateSpace: .named("c")).onChanged { d in corner(l, t, Double(d.location.x) / w, Double(d.location.y) / h, a) }.onEnded { _ in r0 = r })
     }
     func corner(_ l: Bool, _ t: Bool, _ px: Double, _ py: Double, _ a: Double) {
         let x = min(1, max(0, px)), y = min(1, max(0, py)), R = r0.x + r0.w, B = r0.y + r0.h

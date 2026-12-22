@@ -69,8 +69,9 @@ final class Renderer {
                 let f = max(R.width / img.extent.width, R.height / img.extent.height) * 0.25
                 let small = img.transformed(by: .init(scaleX: f, y: f))
                 let q = small.transformed(by: .init(translationX: R.width * 0.125 - small.extent.midX, y: R.height * 0.125 - small.extent.midY))
-                let b = blurred(q, 4 + 26 * p.canvas.blur * R.width / 1080)
-                bg = b.transformed(by: .init(scaleX: 4, y: 4)).cropped(to: R)
+                let rad: Double = 4 + 26 * p.canvas.blur * Double(R.width) / 1080
+                let b: CIImage = blurred(q, rad)
+                bg = b.transformed(by: CGAffineTransform(scaleX: 4, y: 4)).cropped(to: R)
             }
             guard let img, let l = layer(c, img, lt, plan, source) else { return bg }
             return blend(l, over: bg, c.blend, R)
