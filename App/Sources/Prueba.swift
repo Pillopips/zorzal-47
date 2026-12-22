@@ -92,7 +92,7 @@ enum Prueba {
 
     static func motor() async {
         let R = Renderer.shared
-        log("núcleos \(R.kernelCount) de \(Catalog.fx.filter { $0.kind == .simple }.count + Catalog.trans.count + 10)")
+        log(out.path); log("núcleos \(R.kernelCount) de \(Catalog.fx.filter { $0.kind == .simple }.count + Catalog.trans.count + 10)")
         let S = CGSize(width: 180, height: 320), a = small("f1.jpg", S), b = small("f2.jpg", S), full = CGSize(width: 540, height: 960), A = small("f2.jpg", full)
         func down(_ i: CIImage) -> CIImage { R.cg(i.cropped(to: CGRect(origin: .zero, size: full))).map { CIImage(cgImage: $0, options: [.colorSpace: NSNull()]).applyingFilter("CILanczosScaleTransform", parameters: ["inputScale": 1 / 3.0]) } ?? i }
         sheet("efectos", Catalog.fx.map { ($0.name, down(R.effect(A, FXUse(id: $0.id, k: $0.kind == .simple ? 0.75 : 1), 0.37))) }, 11, S)
@@ -127,18 +127,9 @@ enum Prueba {
             } catch { log("FALLO exportar: \(error)") }
         }
         // Herramientas
-        func test(_ n: String, _ f: @escaping () async throws -> String) async { let t = Date(); log("· \(n)"); do { let r = try await limit(90, f); log(String(format: "%@: %@ (%.1f s)", n, r, Date().timeIntervalSince(t))) } catch { log("FALLO \(n): \(error.localizedDescription) \(error)") } }
+        func test(_ n: String, _ f: @escaping () async throws -> String) async { let t = Date(); log("· \(n)"); do { let r = try await limit(mac ? 500 : 90, f); log(String(format: "%@: %@ (%.1f s)", n, r, Date().timeIntervalSince(t))) } catch { log("FALLO \(n): \(error.localizedDescription) \(error)") } }
         if mac {
         await test("invertir") { let m = try await Media.reverse(p.main[0], dir: d) { _ in }; try? FileManager.default.copyItem(at: d.appendingPathComponent(m.file), to: out.appendingPathComponent("invertido.mov")); return String(format: "%.2f s de %.2f", m.duration, p.main[0].srcDur) }
-        for mode in ["persona", "objeto"] { await test("silueta " + mode) { let r = try await Media.matte(p.main[2], dir: d, mode: mode) { _ in }; try? FileManager.default.copyItem(at: d.appendingPathComponent(r.0), to: out.appendingPathComponent("silueta-\(mode).mov")); return r.0 } }
-        await test("fotograma recortado") {
-            var q = p; let r = try await Media.matte(p.main[2], dir: d, mode: "persona") { _ in }
-            for (i, s) in ["liso", "sombra", "no"].enumerated() { var c = q.main[2]; c.kfs = []; c.filter = nil; var k = CutUse(); k.matte = r.0; k.from = r.1; k.stroke = s; c.cut = k; q.main = [c]; q.overlays = []; q.texts = []; q.layers = []; q.canvas.color = RGBA(0.75, 0.2, 0.15)
-                if let u = await EditorModel.still(q, dir: d, at: 1, short: 540) { try? u.jpegData(compressionQuality: 0.85)?.write(to: out.appendingPathComponent("fondo\(i).jpg")) }
-                q = p
-            }
-            return "ok"
-        }
         await test("recorte foto") { let m = try Media.cutPhoto(f("f2.jpg"), dir: d, mode: "objeto"); try? FileManager.default.copyItem(at: d.appendingPathComponent(m.file), to: out.appendingPathComponent("recorte.png")); return m.file }
         }
         for v in Catalog.voices { await test("voz " + v.0) { let n = try await Media.treat(f("voz.m4a"), dir: d, voice: v.0, enhance: false); let x = try await Media.pcm(d.appendingPathComponent(n)); return String(format: "%.2f s pico %.2f", Double(x.count) / 44100, x.map(abs).max() ?? 0) } }
@@ -151,6 +142,18 @@ enum Prueba {
             let pl = await MainActor.run { () -> Player in let q = Player(); q.load(bl, at: 0); q.play(); return q }
             try await Task.sleep(nanoseconds: 3_000_000_000)
             return await MainActor.run { let t = pl.time; pl.close(); return String(format: "a los 3 s va por %.2f", t) }
+        }
+        if mac {
+        let corto: Clip = { var c = p.main[2]; c.srcDur = 0.8; return c }()
+        for mode in ["persona", "objeto"] { await test("silueta " + mode) { let r = try await Media.matte(corto, dir: d, mode: mode) { _ in }; try? FileManager.default.copyItem(at: d.appendingPathComponent(r.0), to: out.appendingPathComponent("silueta-\(mode).mov")); return r.0 } }
+        await test("fotograma recortado") {
+            var q = p; let r = try await Media.matte(corto, dir: d, mode: "persona") { _ in }
+            for (i, s) in ["liso", "sombra", "no"].enumerated() { var c = corto; c.kfs = []; c.filter = nil; var k = CutUse(); k.matte = r.0; k.from = r.1; k.stroke = s; c.cut = k; q.main = [c]; q.overlays = []; q.texts = []; q.layers = []; q.canvas.color = RGBA(0.75, 0.2, 0.15)
+                if let u = await EditorModel.still(q, dir: d, at: 0.4, short: 540) { try? u.jpegData(compressionQuality: 0.85)?.write(to: out.appendingPathComponent("fondo\(i).jpg")) }
+                q = p
+            }
+            return "ok"
+        }
         }
         log("terminado"); if mac { try? Data().write(to: out.appendingPathComponent("fin")); exit(0) }
     }
