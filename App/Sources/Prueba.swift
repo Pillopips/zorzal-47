@@ -5,7 +5,8 @@ import CoreImage
 
 /// Pruebas automáticas en el simulador de GitHub. No va dentro del IPA.
 enum Prueba {
-    static let base = env["MAC"].map { URL(fileURLWithPath: $0 + "/media") } ?? Store.root.appendingPathComponent("prueba"), out = env["MAC"].map { URL(fileURLWithPath: $0 + "/salida-mac") } ?? Store.root.appendingPathComponent("salida")
+    static let base = env["MAC"].map { URL(fileURLWithPath: $0 + "/media") } ?? Store.root.appendingPathComponent("prueba")
+    static let out = env["MAC"].map { URL(fileURLWithPath: $0 + "/salida-mac") } ?? Store.root.appendingPathComponent("salida")
     static var env: [String: String] { ProcessInfo.processInfo.environment }
     static func log(_ s: String) {
         print("PRUEBA " + s)
