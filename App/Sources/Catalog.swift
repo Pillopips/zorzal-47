@@ -1,7 +1,7 @@
 import Foundation
 
 struct FXDef: Identifiable {
-    enum Kind { case simple, film, grain, tape, dv }
+    enum Kind { case simple, film, grain, medido, tape, dv }
     let id: String; let name: String; let cat: String
     var blur = false
     var kind = Kind.simple
@@ -15,7 +15,7 @@ enum Catalog {
         .init(id: "gran", name: "Cantidad", hi: 1.5, group: "Grano"), .init(id: "tam", name: "Tamaño", lo: 0.8, hi: 6, group: "Grano"), .init(id: "rug", name: "Rugosidad", group: "Grano"), .init(id: "cro", name: "Color", group: "Grano"),
         .init(id: "integ", name: "Integración", group: "Grano"), .init(id: "gs", name: "En sombras", hi: 1.5, group: "Grano"), .init(id: "gm", name: "En medios", hi: 1.5, group: "Grano"), .init(id: "gh", name: "En luces", hi: 1.5, group: "Grano"), .init(id: "fps", name: "Cadencia", lo: 6, hi: 30, group: "Grano")]
     static let filmParams: [FXParam] = [
-        .init(id: "hal", name: "Halación", hi: 1.5, group: "Luz"), .init(id: "bloom", name: "Resplandor", group: "Luz"), .init(id: "fuga", name: "Fuga de luz", group: "Luz"), .init(id: "vin", name: "Viñeta", group: "Luz"),
+        .init(id: "hal", name: "Halación", hi: 1.5, group: "Luz"), .init(id: "bloom", name: "Resplandor", group: "Luz"), .init(id: "vin", name: "Viñeta", group: "Luz"),
         .init(id: "suav", name: "Suavidad", group: "Óptica"), .init(id: "desg", name: "Desgaste", group: "Óptica"),
         .init(id: "temb", name: "Vaivén", hi: 1.5, group: "Proyector"), .init(id: "parp", name: "Parpadeo", group: "Proyector"), .init(id: "suc", name: "Suciedad", group: "Proyector"), .init(id: "ray", name: "Rayas", group: "Proyector")] + grainParams
     static let tapeParams: [FXParam] = [
@@ -23,7 +23,10 @@ enum Catalog {
         .init(id: "wob", name: "Inestable", hi: 1.5, group: "Cinta"), .init(id: "seg", name: "Seguimiento", group: "Cinta"), .init(id: "cab", name: "Cabezal", group: "Cinta"), .init(id: "perd", name: "Pérdidas", group: "Cinta"),
         .init(id: "lin", name: "Líneas", group: "Pantalla"), .init(id: "ent", name: "Entrelazado", group: "Pantalla")]
     static let dvParams: [FXParam] = [.init(id: "blo", name: "Compresión", group: "Vídeo digital"), .init(id: "nit", name: "Nitidez dura", group: "Vídeo digital"), .init(id: "color", name: "Desgaste", group: "Vídeo digital")]
-    static func params(_ d: FXDef) -> [FXParam] { switch d.kind { case .film: return filmParams; case .grain: return grainParams; case .tape: return tapeParams; case .dv: return dvParams; case .simple: return [] } }
+    static let medidoParams: [FXParam] = [
+        .init(id: "gran", name: "Cantidad", hi: 0.8, group: "Grano"), .init(id: "tam", name: "Tamaño", lo: 0.6, hi: 3, group: "Grano"), .init(id: "cro", name: "Color", group: "Grano"), .init(id: "agl", name: "Aglomerado", group: "Grano"),
+        .init(id: "gs", name: "En sombras", hi: 1.5, group: "Grano"), .init(id: "gm", name: "En medios", hi: 1.5, group: "Grano"), .init(id: "gh", name: "En luces", hi: 1.5, group: "Grano"), .init(id: "fps", name: "Cadencia", lo: 6, hi: 30, group: "Grano")]
+    static func params(_ d: FXDef) -> [FXParam] { switch d.kind { case .film: return filmParams; case .grain: return grainParams; case .medido: return medidoParams; case .tape: return tapeParams; case .dv: return dvParams; case .simple: return [] } }
     /// Tipo de película (respuesta de color) y ventanilla
     static let stocks: [(Double, String)] = [(0, "Neutra"), (1, "Luz día"), (2, "Tungsteno"), (3, "Diapositiva"), (4, "Desvaída"), (5, "Blanco y negro")]
     static let gates: [(Double, String)] = [(0, "Sin marco"), (4, "35 mm"), (3, "16 mm"), (1, "Super 8"), (2, "8 mm")]
@@ -31,12 +34,13 @@ enum Catalog {
     private static func g(_ gran: Double, _ tam: Double, _ rug: Double, _ cro: Double, _ fps: Double = 24, _ s: (Double, Double, Double) = (0.7, 1, 0.45), _ integ: Double = 0.35) -> [String: Double] {
         ["gran": gran, "tam": tam, "rug": rug, "cro": cro, "fps": fps, "gs": s.0, "gm": s.1, "gh": s.2, "integ": integ]
     }
-    private static func film(_ id: String, _ name: String, _ tono: Double, suav: Double, hal: Double, temb: Double, parp: Double, suc: Double, ray: Double = 0, vin: Double, fuga: Double = 0, desg: Double = 0, bloom: Double = 0.15, marco: Double = 0, _ grain: [String: Double]) -> FXDef {
-        FXDef(id: id, name: name, cat: "Película", kind: .film, v: ["tono": tono, "suav": suav, "hal": hal, "temb": temb, "parp": parp, "suc": suc, "ray": ray, "vin": vin, "fuga": fuga, "desg": desg, "bloom": bloom, "marco": marco].merging(grain) { $1 })
+    private static func film(_ id: String, _ name: String, _ tono: Double, suav: Double, hal: Double, temb: Double, parp: Double, suc: Double, ray: Double = 0, vin: Double, desg: Double = 0, bloom: Double = 0.15, marco: Double = 0, _ grain: [String: Double]) -> FXDef {
+        FXDef(id: id, name: name, cat: "Película", kind: .film, v: ["tono": tono, "suav": suav, "hal": hal, "temb": temb, "parp": parp, "suc": suc, "ray": ray, "vin": vin, "desg": desg, "bloom": bloom, "marco": marco].merging(grain) { $1 })
     }
     private static func tape(_ id: String, _ name: String, _ a: [Double]) -> FXDef {
         FXDef(id: id, name: name, cat: "Cinta", kind: .tape, v: Dictionary(uniqueKeysWithValues: zip(["def", "sang", "halo", "ruido", "wob", "seg", "cab", "perd", "color", "lin", "ent"], a)))
     }
+    private static func medido(_ id: String, _ name: String, _ gran: Double, _ tam: Double, _ cro: Double, _ agl: Double) -> FXDef { FXDef(id: id, name: name, cat: "Grano", kind: .medido, v: ["gran": gran, "tam": tam, "cro": cro, "agl": agl, "gs": 1, "gm": 1, "gh": 1, "fps": 24]) }
     private static func grain(_ id: String, _ name: String, _ v: [String: Double]) -> FXDef { FXDef(id: id, name: name, cat: "Grano", kind: .grain, v: v) }
 
     static let fx: [FXDef] = [
@@ -45,11 +49,11 @@ enum Catalog {
         film("f35n", "35 mm neutro", 0, suav: 0.06, hal: 0.3, temb: 0.12, parp: 0.08, suc: 0.04, vin: 0.12, bloom: 0.1, g(0.32, 1.5, 0.35, 0.35)),
         film("f16", "16 mm", 1, suav: 0.32, hal: 0.5, temb: 0.4, parp: 0.3, suc: 0.3, ray: 0.12, vin: 0.35, desg: 0.12, bloom: 0.2, g(0.62, 2.3, 0.5, 0.32)),
         film("f16bn", "16 mm B/N", 5, suav: 0.3, hal: 0, temb: 0.4, parp: 0.3, suc: 0.3, ray: 0.12, vin: 0.35, bloom: 0.25, g(0.75, 2.4, 0.55, 0)),
-        film("s8", "Super 8", 1, suav: 0.6, hal: 0.6, temb: 0.8, parp: 0.55, suc: 0.5, ray: 0.3, vin: 0.55, fuga: 0.35, desg: 0.25, bloom: 0.25, marco: 1, g(0.8, 3.1, 0.6, 0.3, 18)),
-        film("f8", "8 mm", 3, suav: 0.78, hal: 0.5, temb: 1.0, parp: 0.7, suc: 0.7, ray: 0.5, vin: 0.65, fuga: 0.35, desg: 0.35, bloom: 0.2, marco: 2, g(0.92, 3.7, 0.65, 0.25, 16)),
+        film("s8", "Super 8", 1, suav: 0.6, hal: 0.6, temb: 0.8, parp: 0.55, suc: 0.5, ray: 0.3, vin: 0.55, desg: 0.25, bloom: 0.25, marco: 1, g(0.8, 3.1, 0.6, 0.3, 18)),
+        film("f8", "8 mm", 3, suav: 0.78, hal: 0.5, temb: 1.0, parp: 0.7, suc: 0.7, ray: 0.5, vin: 0.65, desg: 0.35, bloom: 0.2, marco: 2, g(0.92, 3.7, 0.65, 0.25, 16)),
         film("f35bn", "35 mm B/N", 5, suav: 0.1, hal: 0, temb: 0.18, parp: 0.12, suc: 0.1, vin: 0.25, g(0.6, 1.9, 0.5, 0)),
         film("diapo", "Diapositiva", 3, suav: 0.08, hal: 0.2, temb: 0, parp: 0, suc: 0.05, vin: 0.2, bloom: 0.1, g(0.26, 1.4, 0.3, 0.35)),
-        film("caduca", "Bobina caducada", 4, suav: 0.45, hal: 0.3, temb: 0.6, parp: 0.5, suc: 0.7, ray: 0.5, vin: 0.45, fuga: 0.5, desg: 0.5, bloom: 0.2, g(0.75, 2.7, 0.6, 0.4, 18)),
+        film("caduca", "Bobina caducada", 4, suav: 0.45, hal: 0.3, temb: 0.6, parp: 0.5, suc: 0.7, ray: 0.5, vin: 0.45, desg: 0.5, bloom: 0.2, g(0.75, 2.7, 0.6, 0.4, 18)),
         film("mudo", "Cine mudo", 5, suav: 0.55, hal: 0, temb: 0.9, parp: 0.9, suc: 0.9, ray: 0.8, vin: 0.8, bloom: 0.2, marco: 4, g(0.8, 2.7, 0.6, 0, 16)),
 
         //                              def   sang  halo  ruido inest segui cabez pérd  desg  lín   entr
@@ -61,11 +65,12 @@ enum Catalog {
         FXDef(id: "minidv", name: "MiniDV", cat: "Cinta", kind: .dv, v: ["blo": 0.6, "nit": 0.6, "color": 0.3]),
         FXDef(id: "crt", name: "Tele de tubo", cat: "Cinta", blur: true), FXDef(id: "nieve", name: "Sin señal", cat: "Cinta"),
 
+        medido("mfino", "Foto fino", 0.17, 1.0, 0.12, 0), medido("mmedio", "Foto medio", 0.2, 1.4, 0.12, 0), medido("mfuerte", "Foto fuerte", 0.27, 1.9, 0.12, 0.2), medido("mbn", "Foto B/N", 0.28, 1.6, 0, 0.25),
         grain("g50", "35 mm · 50", g(0.28, 1.3, 0.3, 0.3)), grain("g250", "35 mm · 250", g(0.45, 1.6, 0.4, 0.35)), grain("g500", "35 mm · 500", g(0.58, 1.8, 0.45, 0.4)), grain("g800", "35 mm · 800", g(0.7, 2.0, 0.5, 0.4)),
         grain("g16", "16 mm", g(0.8, 2.6, 0.5, 0.3)), grain("gs8", "Super 8", g(0.9, 3.2, 0.6, 0.28, 18)), grain("g8", "8 mm", g(1.0, 3.8, 0.65, 0.25, 16)),
         grain("gbn", "B/N · 400", g(0.7, 2.0, 0.55, 0)), grain("gbn32", "B/N · 3200", g(1.05, 2.9, 0.75, 0, 24, (0.9, 1, 0.5), 0.6)),
 
-        .init(id: "halacion", name: "Halación", cat: "Luz", kind: .film, v: ["hal": 1.1]), .init(id: "sueno", name: "Filtro difusor", cat: "Luz", blur: true), .init(id: "fuga", name: "Fuga de luz", cat: "Luz"),
+        .init(id: "halacion", name: "Halación", cat: "Luz", kind: .film, v: ["hal": 1.1]), .init(id: "sueno", name: "Filtro difusor", cat: "Luz", blur: true),
         .init(id: "rayos", name: "Rayos", cat: "Luz", blur: true), .init(id: "destello", name: "Destello", cat: "Luz", blur: true), .init(id: "polvo", name: "Polvo y pelos", cat: "Luz", kind: .film, v: ["suc": 0.95, "ray": 0.35]),
         .init(id: "vineta", name: "Viñeta", cat: "Óptica", kind: .film, v: ["vin": 0.9]), .init(id: "cromatica", name: "Aberración", cat: "Óptica"), .init(id: "desenfoque", name: "Desenfoque", cat: "Óptica", blur: true), .init(id: "desenfpulso", name: "Foco vivo", cat: "Óptica", blur: true),
         .init(id: "tilt", name: "Basculante", cat: "Óptica", blur: true), .init(id: "movimiento", name: "Movimiento", cat: "Óptica"), .init(id: "radial", name: "Zoom radial", cat: "Óptica"), .init(id: "girozoom", name: "Giro radial", cat: "Óptica"), .init(id: "ojopez", name: "Ojo de pez", cat: "Óptica"),
@@ -81,14 +86,15 @@ enum Catalog {
 
     static let trans: [FXDef] = [
         .init(id: "fundido", name: "Fundido", cat: "Cine"), .init(id: "negro", name: "A negro", cat: "Cine"), .init(id: "blanco", name: "A blanco", cat: "Cine"), .init(id: "proyector", name: "Salto de proyector", cat: "Cine"), .init(id: "bobina", name: "Fin de bobina", cat: "Cine"),
-        .init(id: "fuga", name: "Fuga de luz", cat: "Cine"), .init(id: "quemado", name: "Celuloide quemado", cat: "Cine"), .init(id: "cinta", name: "Corte de cinta", cat: "Cine"), .init(id: "brillo", name: "Por luminosidad", cat: "Cine"), .init(id: "flash", name: "Flash", cat: "Cine"), .init(id: "desenfoque", name: "Desenfoque", cat: "Cine"), .init(id: "tinta", name: "Tinta", cat: "Cine"),
+        .init(id: "quemado", name: "Celuloide quemado", cat: "Cine"), .init(id: "cinta", name: "Corte de cinta", cat: "Cine"), .init(id: "brillo", name: "Por luminosidad", cat: "Cine"), .init(id: "flash", name: "Flash", cat: "Cine"), .init(id: "desenfoque", name: "Desenfoque", cat: "Cine"), .init(id: "tinta", name: "Tinta", cat: "Cine"),
+        .init(id: "fuga", name: "Fuga de luz", cat: "Fugas"), .init(id: "fugafranja", name: "Franja", cat: "Fugas"), .init(id: "fugahaz", name: "Haz", cat: "Fugas"), .init(id: "fugavelo", name: "Velo", cat: "Fugas"), .init(id: "fugaborde", name: "Borde rojo", cat: "Fugas"),
         .init(id: "acercar", name: "Acercar", cat: "Cámara"), .init(id: "alejar", name: "Alejar", cat: "Cámara"), .init(id: "giro", name: "Giro", cat: "Cámara"), .init(id: "latigoizq", name: "Barrido izq.", cat: "Cámara"), .init(id: "latigoder", name: "Barrido der.", cat: "Cámara"), .init(id: "latigoarriba", name: "Barrido arriba", cat: "Cámara"), .init(id: "temblor", name: "Temblor", cat: "Cámara"),
         .init(id: "empujarizq", name: "Empujar izq.", cat: "Mover"), .init(id: "empujarder", name: "Empujar der.", cat: "Mover"), .init(id: "empujararriba", name: "Empujar arriba", cat: "Mover"), .init(id: "empujarabajo", name: "Empujar abajo", cat: "Mover"), .init(id: "cubrir", name: "Cubrir", cat: "Mover"), .init(id: "barrido", name: "Cortina", cat: "Mover"), .init(id: "diagonal", name: "Diagonal", cat: "Mover"),
         .init(id: "circulo", name: "Iris abre", cat: "Mover"), .init(id: "cierre", name: "Iris cierra", cat: "Mover"),
         .init(id: "glitch", name: "Glitch", cat: "Digital"), .init(id: "rgb", name: "RGB", cat: "Digital"), .init(id: "pixel", name: "Píxel", cat: "Digital"),
         .init(id: "puertas", name: "Puertas", cat: "Extra"), .init(id: "cubo", name: "Cubo", cat: "Extra"), .init(id: "reloj", name: "Reloj", cat: "Extra"), .init(id: "persianas", name: "Persianas", cat: "Extra"), .init(id: "estirar", name: "Estirar", cat: "Extra"), .init(id: "ondas", name: "Ondas", cat: "Extra"), .init(id: "mosaico", name: "Mosaico", cat: "Extra"), .init(id: "caleido", name: "Caleidoscopio", cat: "Extra"),
     ]
-    static let transCats = ["Cine", "Cámara", "Mover", "Digital", "Extra"]
+    static let transCats = ["Cine", "Fugas", "Cámara", "Mover", "Digital", "Extra"]
 
     /// Claves de los ajustes: nombre, icono y si va de −1 a 1 (o de 0 a 1)
     static let adjust: [(id: String, name: String, icon: String, bi: Bool)] = [
@@ -97,6 +103,16 @@ enum Catalog {
         ("sat", "Saturación", "drop.halffull", true), ("viveza", "Viveza", "paintpalette", true), ("temp", "Calidez", "thermometer.medium", true), ("tinte", "Tinte", "eyedropper.halffull", true),
         ("nitidez", "Nitidez", "triangle", false), ("claridad", "Claridad", "aqi.medium", true), ("fade", "Desvanecer", "cloud.fog", false), ("vineta", "Viñeta", "circle.dashed", true), ("grano", "Grano", "circle.dotted", false),
     ]
+
+    /// Color por tonos: h0…h7 matiz, s0…s7 saturación, l0…l7 luminosidad
+    static let bands: [(String, Double)] = [("Rojo", 0), ("Naranja", 30), ("Amarillo", 60), ("Verde", 120), ("Aguamarina", 180), ("Azul", 230), ("Morado", 275), ("Magenta", 320)]
+    /// Tono dividido: zona, clave del tono, clave de la intensidad y tono de partida
+    static let split: [(String, String, String, Double)] = [("Sombras", "shT", "shS", 0.55), ("Medios", "mdT", "mdS", 0.08), ("Luces", "hiT", "hiS", 0.11)]
+    /// Marcos: clave, nombre, número en el sombreador, color de partida y si llevan texto
+    static let marcos: [(id: String, name: String, st: Double, color: RGBA, text: Bool)] = [
+        ("liso", "Liso", 1, .white, false), ("polaroid", "Polaroid", 2, RGBA(0.957, 0.941, 0.92), false), ("instax", "Instax", 4, RGBA(0.98, 0.98, 0.98), false), ("tinta", "Tinta", 6, .white, false),
+        ("escaner", "Escáner", 7, .white, true), ("peli35", "Película 35", 8, RGBA(0.02, 0.02, 0.02), false), ("tira", "Tira 35 mm", 9, RGBA(0.02, 0.02, 0.02), true)]
+    static func filterName(_ id: String) -> String { Filtros.def(id)?.name ?? viejos.first { $0.id == id }?.name ?? (id.hasPrefix("lut:") ? String(id.dropFirst(4).dropLast(5)) : "Filtro") }
 
     static let blends: [(String, String, String)] = [
         ("normal", "Normal", "CISourceOverCompositing"), ("pantalla", "Trama", "CIScreenBlendMode"), ("multiplicar", "Multiplicar", "CIMultiplyBlendMode"),
@@ -117,8 +133,8 @@ enum Catalog {
         var skin = 0.0, green = 0.0, blue = 0.0           // calidez de naranjas, verdes hacia oliva, azules hacia petróleo
     }
     struct FilterDef: Identifiable { let id: String; let name: String; let cat: String; let r: Recipe }
-    static let filterCats = ["Película", "Cine", "B y N", "Natural", "Suave", "Extra"]
-    static let filters: [FilterDef] = [
+    /// Los filtros de la 0.2: ya no salen en la lista, pero los proyectos que los usan se siguen viendo igual
+    static let viejos: [FilterDef] = [
         .init(id: "limpio", name: "Limpio", cat: "Natural", r: .init(con: 0.08, sat: 1.08, exp: 0.06, soft: 0.2)),
         .init(id: "sol", name: "Sol", cat: "Natural", r: .init(con: 0.06, sat: 1.05, temp: 0.12, exp: 0.05, hi: (0.03, 0.015, -0.02), skin: 0.2)),
         .init(id: "brisa", name: "Brisa", cat: "Natural", r: .init(con: -0.04, sat: 0.95, temp: -0.08, exp: 0.08, sh: (0, 0.01, 0.03), blue: 0.3)),

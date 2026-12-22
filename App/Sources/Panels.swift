@@ -9,12 +9,12 @@ extension Panel {
         case .effects, .layerEffects: return "Efectos"; case .film, .layerFilm: return "Película y cinta"; case .anim: return "Animación"; case .cutout: return "Quitar fondo"; case .chroma: return "Croma"; case .mask: return "Máscara"
         case .blend: return "Fusión"; case .opacity: return "Opacidad"; case .transition: return "Transición"; case .textEdit: return "Texto"; case .captions: return "Subtítulos automáticos"
         case .captionStyle: return "Subtítulos"; case .voice: return "Grabar voz"; case .voiceFX: return "Efecto de voz"; case .audio: return "Audio"; case .sfx: return "Efectos de sonido"
-        case .stickers: return "Stickers"; case .canvas: return "Formato y fondo"; case .beats: return "Ritmo"; case .kfEase: return "Curva del movimiento"; case .slip: return "Deslizar contenido"; case .tts: return "Leer en voz alta"
+        case .stickers: return "Stickers"; case .canvas: return "Formato y fondo"; case .beats: return "Ritmo"; case .kfEase: return "Curva del movimiento"; case .slip: return "Deslizar contenido"; case .marco: return "Marco del clip"; case .marcoTodo: return "Marco del vídeo"; case .tts: return "Leer en voz alta"
         }
     }
     var height: CGFloat {
         switch self {
-        case .volume: return 196; case .opacity, .slip: return 112; case .kfEase, .beats: return 130; case .adjust, .layerAdjust: return 214; case .filters, .layerFilters: return 262
+        case .volume: return 196; case .opacity, .slip: return 112; case .kfEase, .beats: return 130; case .adjust, .layerAdjust: return 268; case .marco, .marcoTodo: return 330; case .filters, .layerFilters: return 306
         case .effects, .layerEffects, .film, .layerFilm, .transition: return 366; case .speed: return 330; case .textEdit, .captionStyle: return 330; case .anim, .cutout, .chroma, .mask: return 270; case .captions: return 290
         case .sfx, .stickers, .tts: return 330; default: return 230
         }
@@ -26,13 +26,13 @@ extension Panel {
 // MARK: - Piezas
 
 struct Row: View {
-    let name: String; let value: Double; var range: ClosedRange<Double> = 0...1; var show: (Double) -> String = { "\(Int(($0 * 100).rounded()))" }; var reset: Double? = nil; let set: (Double) -> Void
+    let name: String; let value: Double; var range: ClosedRange<Double> = 0...1; var show: (Double) -> String = { "\(Int(($0 * 100).rounded()))" }; var reset: Double? = nil; var bar = Color.white; let set: (Double) -> Void
     var body: some View {
         HStack(spacing: 12) {
             Text(name).font(.system(size: 13, weight: .medium)).frame(width: 82, alignment: .leading).lineLimit(1).minimumScaleFactor(0.8)
             Slider(value: Binding(get: { min(range.upperBound, max(range.lowerBound, value)) }, set: { v in
                 if let r = reset, abs(v - r) < (range.upperBound - range.lowerBound) * 0.015 { set(r) } else { set(v) }
-            }), in: range).tint(.white).accessibilityLabel(name)
+            }), in: range).tint(bar).accessibilityLabel(name)
             Text(show(value)).font(.system(size: 12, weight: .semibold).monospacedDigit()).foregroundStyle(.gray).frame(width: 46, alignment: .trailing)
                 .onTapGesture(count: 2) { if let r = reset { set(r) } }
         }.padding(.horizontal, 16).frame(height: 40)
@@ -151,6 +151,7 @@ struct PanelView: View {
             switch panel {
             case .adjust: return all { $0.adjust = c.adjust }
             case .filters: return all { $0.filter = c.filter }
+            case .marco: return all { $0.marco = c.marco }
             case .effects, .film: return all { $0.fx = c.fx }
             case .transition: return { m.edit { q in for i in q.main.indices.dropLast() { q.main[i].trans = c.trans } } }
             case .volume: return all { if $0.kfs.isEmpty { $0.volume = c.volume } }
@@ -181,6 +182,8 @@ struct PanelView: View {
                 if m.layerFX != nil { if let x = f.last { m.editLayer(k) { $0.fx = x } } else { m.delete() } } else if let x = f.last { m.addLayer(LayerFX(kind: "efecto", fx: x)) }
             }.id(panel)
         case .transition: TransitionPanel(m: m, baker: baker)
+        case .marco: MarcoPanel(baker: baker, on: m.clip?.marco) { f, k in m.editClip(k) { $0.marco = f } }
+        case .marcoTodo: MarcoPanel(baker: baker, on: m.p.marco) { f, k in m.edit(k) { $0.marco = f } }
         case .anim: AnimPanel(m: m)
         case .cutout: CutoutPanel(m: m)
         case .chroma: ChromaPanel(m: m)
@@ -316,8 +319,55 @@ struct CurveEditor: View {
 struct AdjustPanel: View {
     let values: [String: Double]; let set: (String, Double) -> Void, reset: () -> Void
     @State private var id = "expo"
+    @State private var tab = 0
+    @State private var band = 1
+    @State private var zona = 0
     init(values: [String: Double], set: @escaping (String, Double) -> Void, reset: @escaping () -> Void) { self.values = values; self.set = set; self.reset = reset }
     var body: some View {
+        Chips(items: [(0, "Luz y color"), (1, "Color por tonos"), (2, "Piel"), (3, "Tono dividido")], on: tab) { tab = $0 }
+        switch tab {
+        case 1: tones
+        case 2: skin
+        case 3: split
+        default: basic
+        }
+    }
+    func val(_ k: String, _ d: Double = 0) -> Double { values[k] ?? d }
+    @ViewBuilder var skin: some View {
+        HueRow(name: "Tono de piel", value: val("piel"), range: -1...1, colors: [Color(red: 0.93, green: 0.6, blue: 0.72), Color(red: 0.88, green: 0.68, blue: 0.56), Color(red: 0.87, green: 0.73, blue: 0.42)], reset: 0) { set("piel", $0) }.padding(.top, 10)
+        Row(name: "Alcance", value: val("pielA", 0.5), range: 0.01...1, reset: 0.5) { set("pielA", $0) }
+        Text("Gira solo el color de la piel: hacia rosa o hacia dorado").font(.footnote).foregroundStyle(.gray).padding(.top, 6)
+    }
+    func zoneColor(_ i: Int) -> Color { let q = Catalog.split[i]; return val(q.2) > 0 ? Color(hue: val(q.1, q.3), saturation: 0.85, brightness: 0.95) : Color.gray.opacity(0.5) }
+    @ViewBuilder var split: some View {
+        let z = Catalog.split[zona]
+        HStack(spacing: 8) { ForEach(0..<3, id: \.self) { i in
+            Button { zona = i } label: {
+                HStack(spacing: 7) { Circle().fill(zoneColor(i)).frame(width: 11, height: 11); Text(Catalog.split[i].0) }
+                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(zona == i ? .black : .white).frame(maxWidth: .infinity).frame(height: 36)
+                    .background(zona == i ? Color.white : .chip, in: RoundedRectangle(cornerRadius: 10))
+            }.buttonStyle(.plain)
+        } }.padding(.horizontal, 16).padding(.top, 8)
+        HueRow(name: "Tono", value: val(z.1, z.3), range: 0.002...0.998, colors: (0...12).map { Color(hue: Double($0) / 12, saturation: 0.85, brightness: 0.95) }, show: { "\(Int($0 * 360))°" }) { set(z.1, $0) }
+        Row(name: "Intensidad", value: val(z.2), reset: 0) { set(z.2, $0) }
+    }
+    func dot(_ i: Int) -> some View {
+        let c = Color(hue: Catalog.bands[i].1 / 360, saturation: 0.8, brightness: 0.95), used = val("h\(i)") != 0 || val("s\(i)") != 0 || val("l\(i)") != 0
+        return Button { band = i } label: {
+            VStack(spacing: 5) {
+                Circle().fill(c).frame(width: 28, height: 28).overlay { if band == i { Circle().stroke(.white, lineWidth: 2.5).padding(-4) } }
+                Circle().fill(used ? Color.white : .clear).frame(width: 4, height: 4)
+            }.frame(maxWidth: .infinity).frame(height: 48).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel(Catalog.bands[i].0)
+    }
+    @ViewBuilder var tones: some View {
+        HStack(spacing: 0) { ForEach(0..<8, id: \.self) { dot($0) } }.padding(.horizontal, 10)
+        let h = Catalog.bands[band].1 / 360 + 1
+        HueRow(name: "Matiz", value: val("h\(band)"), range: -1...1, colors: [-1.0, 0, 1].map { Color(hue: (h + $0 / 12).truncatingRemainder(dividingBy: 1), saturation: 0.8, brightness: 0.95) }, reset: 0) { set("h\(band)", $0) }
+        Row(name: "Saturación", value: val("s\(band)"), range: -1...1, reset: 0) { set("s\(band)", $0) }
+        Row(name: "Luminosidad", value: val("l\(band)"), range: -1...1, reset: 0) { set("l\(band)", $0) }
+    }
+    @ViewBuilder var basic: some View {
         let d = Catalog.adjust.first { $0.id == id }!, v = values[id] ?? 0
         ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 4) {
             Button(action: reset) { VStack(spacing: 6) { Image(systemName: "arrow.counterclockwise").font(.system(size: 17)).frame(width: 46, height: 46); Text("Quitar").font(.system(size: 10, weight: .medium)) } }.frame(width: 66)
@@ -333,6 +383,58 @@ struct AdjustPanel: View {
     }
 }
 
+/// Deslizador con la banda de colores detrás
+struct HueRow: View {
+    let name: String; let value: Double; let range: ClosedRange<Double>; let colors: [Color]; var show: (Double) -> String = { "\(Int(($0 * 100).rounded()))" }; var reset: Double? = nil; let set: (Double) -> Void
+    var body: some View {
+        ZStack {
+            HStack(spacing: 12) {
+                Color.clear.frame(width: 82, height: 1)
+                LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing).frame(height: 5).clipShape(Capsule())
+                Color.clear.frame(width: 46, height: 1)
+            }.padding(.horizontal, 16)
+            Row(name: name, value: value, range: range, show: show, reset: reset, bar: .clear, set: set)
+        }
+    }
+}
+
+struct MarcoPanel: View {
+    @ObservedObject var baker: Baker
+    let on: MarcoUse?; let set: (MarcoUse?, String?) -> Void
+    init(baker: Baker, on: MarcoUse?, set: @escaping (MarcoUse?, String?) -> Void) { self.baker = baker; self.on = on; self.set = set }
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) { LazyHStack(spacing: 9) {
+            Thumb(image: nil, name: "Ninguno", on: on == nil, size: 76) { set(nil, nil) }
+            ForEach(Catalog.marcos, id: \.id) { d in
+                Thumb(image: baker.img["m" + d.id], name: d.name, on: on?.id == d.id, size: 76) { var f = on ?? MarcoUse(id: d.id); f.id = d.id; f.color = d.color; set(f, nil) }
+                    .onAppear { baker.ask("m" + d.id) { Renderer.shared.marco($0, MarcoUse(id: d.id, color: d.color), 0) } }
+            }
+        }.padding(.horizontal, 16) }.frame(height: 102)
+        if let f = on, let d = Catalog.marcos.first(where: { $0.id == f.id }) { ScrollView { controls(f, d.st, d.text).padding(.bottom, 10) } }
+    }
+    func put(_ key: String?, _ f: MarcoUse, _ g: (inout MarcoUse) -> Void) { var x = f; g(&x); set(x, key) }
+    @ViewBuilder func controls(_ f: MarcoUse, _ st: Double, _ text: Bool) -> some View {
+        VStack(spacing: 2) {
+            Swatches(on: f.color) { c in put("mc", f) { $0.color = c } }
+            Row(name: "Grosor", value: f.grosor, reset: 0.3) { v in put("mg", f) { $0.grosor = v } }
+            Row(name: "Esquinas", value: f.esquinas, reset: 0) { v in put("me", f) { $0.esquinas = v } }
+            if st < 9 { Row(name: "Sombra", value: f.sombra, reset: 0) { v in put("ms", f) { $0.sombra = v } } }
+            if st >= 6 && st < 9 { Row(name: "Irregular", value: f.irr, reset: 0.5) { v in put("mi", f) { $0.irr = v } } }
+            if text {
+                TextField("Texto del borde", text: Binding(get: { f.texto }, set: { v in put("mt", f) { $0.texto = String(v.prefix(24)) } }))
+                    .font(.system(size: 14, weight: .semibold)).textInputAutocapitalization(.characters).autocorrectionDisabled().submitLabel(.done)
+                    .padding(.horizontal, 12).frame(height: 38).background(Color.chip, in: RoundedRectangle(cornerRadius: 10)).padding(.horizontal, 16).padding(.vertical, 4)
+            }
+            if st >= 6 {
+                HStack(spacing: 8) {
+                    BigButton(icon: "dice", name: "Variar") { put(nil, f) { $0.semilla = ($0.semilla + 1) % 60 } }
+                    if st < 9 { BigButton(icon: "film.stack", name: "Borde vivo", on: f.vivo) { put(nil, f) { $0.vivo.toggle() } } }
+                }.padding(.horizontal, 16).padding(.vertical, 6)
+            }
+        }
+    }
+}
+
 struct FilterPanel: View {
     @ObservedObject var baker: Baker
     let on: FilterUse?; let set: (FilterUse?, String?) -> Void
@@ -341,14 +443,14 @@ struct FilterPanel: View {
     @State private var luts: [String] = []
     init(baker: Baker, on: FilterUse?, set: @escaping (FilterUse?, String?) -> Void) { self.baker = baker; self.on = on; self.set = set }
     var body: some View {
-        Chips(items: ([""] + Catalog.filterCats + ["LUT"]).map { ($0, $0.isEmpty ? "Todos" : $0 == "LUT" ? "Mis LUT" : $0) }, on: cat) { cat = $0 }
+        Chips(items: ([""] + Filtros.cats + ["LUT"]).map { ($0, $0.isEmpty ? "Todos" : $0 == "LUT" ? "Mis LUT" : $0) }, on: cat) { cat = $0 }
         ScrollView(.horizontal, showsIndicators: false) { LazyHStack(spacing: 9) {
             Thumb(image: baker.img["base"], name: "Original", on: on == nil, size: 76) { set(nil, nil) }.onAppear { baker.ask("base") { $0 } }
             if cat == "LUT" {
                 Thumb(image: nil, name: "Importar .cube", on: false, size: 76) { importing = true }.overlay(alignment: .top) { Image(systemName: "plus").font(.title2).padding(.top, 25).allowsHitTesting(false) }
                 ForEach(luts, id: \.self) { l in Thumb(image: baker.img[l], name: String(l.dropFirst(4).dropLast(5)), on: on?.id == l, size: 76) { set(FilterUse(id: l), nil) }.onAppear { baker.ask(l) { Renderer.shared.filter($0, FilterUse(id: l)) } } }
             } else {
-                ForEach(Catalog.filters.filter { cat.isEmpty || $0.cat == cat }) { f in Thumb(image: baker.img[f.id], name: f.name, on: on?.id == f.id, size: 76) { set(FilterUse(id: f.id), nil) }.onAppear { baker.ask(f.id) { Renderer.shared.filter($0, FilterUse(id: f.id)) } } }
+                ForEach(Filtros.all.filter { cat.isEmpty || $0.cat == cat }) { f in Thumb(image: baker.img[f.id], name: f.name, on: on?.id == f.id, size: 76) { set(FilterUse(id: f.id), nil) }.onAppear { baker.ask(f.id) { Renderer.shared.filter($0, FilterUse(id: f.id)) } } }
             }
         }.padding(.horizontal, 16) }.frame(height: 102)
         .onAppear { scan() }
@@ -357,7 +459,13 @@ struct FilterPanel: View {
             let ok = u.startAccessingSecurityScopedResource(); defer { if ok { u.stopAccessingSecurityScopedResource() } }
             let to = Renderer.lutDir.appendingPathComponent(u.lastPathComponent); try? FileManager.default.removeItem(at: to); try? FileManager.default.copyItem(at: u, to: to); scan()
         }
-        if let f = on { Row(name: "Intensidad", value: f.k) { set(FilterUse(id: f.id, k: $0), "fk") } }
+        if let f = on {
+            Row(name: "Intensidad", value: f.k) { var x = f; x.k = $0; set(x, "fk") }
+            if let d = Filtros.def(f.id), d.sub != nil {
+                Row(name: "Carácter", value: f.car ?? 0, range: -1...1, show: { String(format: "%+.1f", $0 * 6) }, reset: 0) { var x = f; x.car = $0; set(x, "fc") }
+                if d.cal == true { Row(name: "Calidez", value: f.cal ?? 0, range: -1...1, show: { String(format: "%+.1f", $0 * 6) }, reset: 0) { var x = f; x.cal = $0; set(x, "fw") } }
+            }
+        }
     }
     func scan() { luts = ((try? FileManager.default.contentsOfDirectory(atPath: Renderer.lutDir.path)) ?? []).filter { $0.lowercased().hasSuffix(".cube") }.sorted().map { "lut:" + $0 } }
 }
@@ -424,15 +532,15 @@ struct EffectPanel: View {
 struct TransitionPanel: View {
     @ObservedObject var m: EditorModel
     @ObservedObject var baker: Baker
-    @State private var cat = "Cine"
+    @State private var pick = ""
     var body: some View {
-        let t = m.clip?.trans
-        Chips(items: Catalog.transCats.map { ($0, $0) }, on: cat) { cat = $0 }
+        let t = m.clip?.trans, cat = pick.isEmpty ? (Catalog.trans.first { $0.id == t?.id }?.cat ?? "Cine") : pick
+        Chips(items: Catalog.transCats.map { ($0, $0) }, on: cat) { pick = $0 }
         ScrollView { LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 12) {
             Thumb(image: nil, name: "Ninguno", on: t == nil) { m.editClip { $0.trans = nil } }
             ForEach(Catalog.trans.filter { cat.isEmpty || $0.cat == cat }) { f in
-                Thumb(image: baker.img["t" + f.id], name: f.name, on: t?.id == f.id) { m.editClip { $0.trans = TransUse(id: f.id, dur: t?.dur ?? 0.5) }; play() }
-                    .onAppear { baker.ask("t" + f.id) { b in Renderer.shared.transitionPreview(f.id, b, Baker.sample(0.72), 0.45) ?? b } }
+                Thumb(image: baker.img["t" + f.id], name: f.name, on: t?.id == f.id) { m.editClip { $0.trans = TransUse(id: f.id, dur: f.cat == "Fugas" ? max(1, t?.dur ?? 1) : t?.dur ?? 0.5) }; play() }
+                    .onAppear { baker.ask("t" + f.id) { b in Renderer.shared.transitionPreview(f.id, b, Baker.sample(0.72), f.cat == "Fugas" ? 0.36 : 0.45) ?? b } }
             }
         }.padding(.horizontal, 16).padding(.bottom, 10) }
         if let t { Row(name: "Duración", value: t.dur, range: 0.1...2, show: { String(format: "%.1f s", $0) }) { v in m.editClip("td") { $0.trans?.dur = v } } }

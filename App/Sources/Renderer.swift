@@ -38,7 +38,7 @@ final class Renderer {
         ctx = CIContext(mtlDevice: device, options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull(), .cacheIntermediates: false, .name: "pips"])
         photos.countLimit = 24
         if let url = Bundle.main.url(forResource: "default", withExtension: "metallib"), let data = try? Data(contentsOf: url) {
-            let names = Catalog.fx.filter { $0.kind == .simple }.map { "fx_" + $0.id } + Catalog.trans.map { "tr_" + $0.id } + ["ajuste", "croma", "mascara", "silueta", "contorno", "cine", "grano_pro", "ventanilla", "cinta_vhs", "minidv"]
+            let names = Catalog.fx.filter { $0.kind == .simple }.map { "fx_" + $0.id } + Catalog.trans.map { "tr_" + $0.id } + ["ajuste", "croma", "mascara", "silueta", "contorno", "cine", "grano_pro", "grano_med", "color_tonos", "marco", "ventanilla", "cinta_vhs", "minidv"]
             for n in names {
                 do { kernels[n] = try CIKernel(functionName: n, fromMetalLibraryData: data) } catch { print("KERNEL-FALLA \(n): \(error)") }
             }
@@ -48,6 +48,11 @@ final class Renderer {
 
     private func run(_ n: String, _ e: CGRect, _ args: [Any]) -> CIImage? {
         kernels[n]?.apply(extent: e, roiCallback: { _, _ in e }, arguments: args)
+    }
+
+    /// Con una segunda imagen de tamaño fijo (losa de grano, tira de texto)
+    private func run2(_ n: String, _ e: CGRect, _ tile: CIImage, _ args: [Any]) -> CIImage? {
+        kernels[n]?.apply(extent: e, roiCallback: { i, _ in i == 1 ? tile.extent : e }, arguments: args)
     }
 
     // MARK: Fotograma completo
@@ -89,9 +94,10 @@ final class Renderer {
         }
         for l in p.layers.sorted(by: { $0.lane < $1.lane }) where t >= l.start - 1e-4 && t < l.start + l.dur - 1e-4 {
             if let f = l.fx { out = effect(out, f, t - l.start) }
-            if let f = l.filter { out = filter(out, f) }
+            if let f = l.filter { out = filter(out, f, t - l.start) }
             if !l.adjust.isEmpty { out = adjust(out, l.adjust, t) }
         }
+        if let f = p.marco { out = marco(out.cropped(to: R), f, t) }
         for x in p.texts.sorted(by: { $0.lane < $1.lane }) where t >= x.start - 1e-4 && t < x.start + x.dur - 1e-4 {
             if x.caption && p.hideCaptions { continue }
             if let l = TextRender.shared.layer(x, at: t - x.start, canvas: plan.size) { out = l.composited(over: out) }
@@ -161,9 +167,10 @@ final class Renderer {
         }
         if let k = c.chroma { img = run("croma", e, [img, sz, vec(k.color), CIVector(x: k.tol, y: k.soft, z: k.spill, w: 0)]) ?? img }
         if !c.adjust.isEmpty { img = adjust(img, c.adjust, t) }
-        if let f = c.filter { img = filter(img, f) }
+        if let f = c.filter { img = filter(img, f, t) }
         for f in c.fx { img = effect(img, f, t) }
         if let s = strokeImg { img = img.composited(over: s) }
+        if let f = c.marco { img = marco(img.cropped(to: e), f, t) }
         if let m = c.mask, let type = Catalog.masks.first(where: { $0.0 == m.id })?.3 {
             img = run("mascara", e, [img, sz, type, CIVector(x: m.x, y: m.y, z: m.w, w: m.h), CIVector(x: m.rot * .pi / 180, y: m.feather, z: m.round, w: m.invert ? 1 : 0)]) ?? img
         }
@@ -222,7 +229,9 @@ final class Renderer {
         case .film:
             let glow = v("hal") > 0.01 || v("bloom") > 0.01
             let b = glow ? blurred(o, side * 0.022) : o
-            o = run("cine", e, [o, b, sz, t, q(k, v("tono"), v("suav"), v("hal")), q(v("temb") * k, v("parp"), v("suc"), v("ray")), q(v("vin"), v("fuga"), v("desg"), v("bloom"))]) ?? o
+            o = run("cine", e, [o, b, sz, t, q(k, v("tono"), v("suav"), v("hal")), q(v("temb") * k, v("parp"), v("suc"), v("ray")), q(v("vin"), 0, v("desg"), v("bloom"))]) ?? o
+        case .medido:
+            return medido(o, t, gran: v("gran") * k, tam: v("tam"), cro: v("cro"), agl: v("agl"), zonas: (v("gs"), v("gm"), v("gh")), fps: max(1, v("fps")))
         default: break
         }
         if v("gran") > 0.01 {
@@ -230,6 +239,32 @@ final class Renderer {
         }
         if v("marco") > 0.5, k > 0.02 { o = run("ventanilla", e, [o, o, sz, t, q(v("marco"), v("temb"), 0, 0), zero, zero]) ?? o }
         return o
+    }
+
+    /// Grano medido en fotos y pasado a vídeo: cambia en cada fotograma y no toca ni el negro ni el blanco puros
+    func medido(_ i: CIImage, _ t: Double, gran: Double, tam: Double, cro: Double, agl: Double, zonas: (Double, Double, Double) = (1, 1, 1), fps: Double = 24) -> CIImage {
+        guard gran > 0.004 else { return i }
+        let e = i.extent, (tile, g) = Losa.shared.get(tam: tam, agl: agl, corto: Double(min(e.width, e.height)))
+        return run2("grano_med", e, tile, [i, tile, CIVector(x: e.width, y: e.height), t, CIVector(x: gran, y: cro, z: fps, w: g), CIVector(x: zonas.0, y: zonas.1, z: zonas.2, w: 0)]) ?? i
+    }
+
+    func marco(_ i: CIImage, _ f: MarcoUse, _ t: Double) -> CIImage {
+        guard let d = Catalog.marcos.first(where: { $0.id == f.id }) else { return i }
+        let e = i.extent, tile = Rotulos.shared.get(d.text ? f.texto : ""), ambar = RGBA(1, 0.62, 0.15)
+        let a = CIVector(x: d.st, y: f.grosor, z: f.esquinas, w: f.sombra), g = CIVector(x: f.irr, y: Double(f.semilla), z: f.vivo ? 10 : 0, w: 0)
+        return run2("marco", e, tile, [i, tile, CIVector(x: e.width, y: e.height), t, a, g, vec(f.color), vec(ambar)]) ?? i
+    }
+
+    /// Color por tonos, tono de piel y tono dividido
+    private func tonos(_ i: CIImage, _ a: [String: Double]) -> CIImage {
+        func g(_ k: String, _ d: Double = 0) -> Double { a[k] ?? d }
+        func v(_ p: String, _ o: Int) -> CIVector { CIVector(x: g("\(p)\(o)"), y: g("\(p)\(o + 1)"), z: g("\(p)\(o + 2)"), w: g("\(p)\(o + 3)")) }
+        var zonas = g("piel") != 0
+        for p in ["h", "s", "l"] { for o in 0..<8 where g("\(p)\(o)") != 0 { zonas = true } }
+        guard zonas || g("shS") > 0 || g("mdS") > 0 || g("hiS") > 0 else { return i }
+        let e = i.extent, b = zonas ? blurred(i, Double(max(e.width, e.height)) * 0.005) : i
+        let sp = CIVector(x: g("shT", 0.55), y: g("shS"), z: g("hiT", 0.11), w: g("hiS")), md = CIVector(x: g("mdT", 0.08), y: g("mdS"), z: g("piel"), w: g("pielA", 0.5))
+        return run("color_tonos", e, [i, b, CIVector(x: e.width, y: e.height), v("h", 0), v("h", 4), v("s", 0), v("s", 4), v("l", 0), v("l", 4), sp, md]) ?? i
     }
 
     func adjust(_ i: CIImage, _ a: [String: Double], _ t: Double) -> CIImage {
@@ -240,13 +275,23 @@ final class Renderer {
         let o = run("ajuste", e, [i, b, sz, CIVector(x: g("expo"), y: g("contraste") * 0.7, z: g("luces"), w: g("sombras")),
                                  CIVector(x: g("blancos"), y: g("negros"), z: g("sat"), w: g("viveza")), CIVector(x: g("temp"), y: g("tinte"), z: g("fade"), w: g("vineta")),
                                  CIVector(x: g("nitidez"), y: g("claridad"), z: 0, w: t)]) ?? i
-        guard g("grano") > 0.01 else { return o }
-        return run("grano_pro", e, [o, o, sz, t, CIVector(x: g("grano"), y: 1.8, z: 0.45, w: 0.35), CIVector(x: 0.7, y: 1, z: 0.45, w: 0.35), CIVector(x: 24, y: 0, z: 0, w: 0)]) ?? o
+        return medido(tonos(o, a), t, gran: g("grano") * 0.5, tam: 1.4, cro: 0.12, agl: 0)
     }
 
     // MARK: Filtros
-    func filter(_ i: CIImage, _ f: FilterUse) -> CIImage {
-        guard let data = lut(f.id) else { return i }
+    func filter(_ i: CIImage, _ f: FilterUse, _ t: Double = 0) -> CIImage {
+        var o = colorCube(i, f)
+        guard let d = Filtros.def(f.id), d.cat == "Recetas" else { return o }
+        // Las recetas traen también su halación, su viñeta y su grano
+        let e = i.extent, sz = CIVector(x: e.width, y: e.height), z = CIVector(x: 0, y: 0, z: 0, w: 0)
+        if d.hal != nil || d.vin != nil {
+            let b = d.hal != nil ? blurred(o, Double(min(e.width, e.height)) * 0.022) : o
+            o = run("cine", e, [o, b, sz, t, CIVector(x: f.k, y: 0, z: 0, w: d.hal ?? 0), z, CIVector(x: d.vin ?? 0, y: 0, z: 0, w: 0)]) ?? o
+        }
+        return medido(o, t, gran: (d.gran ?? 0) * f.k, tam: d.tam ?? 1.4, cro: d.cro ?? 0.1, agl: d.agl ?? 0)
+    }
+    private func colorCube(_ i: CIImage, _ f: FilterUse) -> CIImage {
+        guard let data = lut(f) else { return i }
         let n = Int(pow(Double(data.count / 16), 1 / 3.0).rounded())
         let o = i.applyingFilter("CIColorCube", parameters: ["inputCubeDimension": n, "inputCubeData": data])
         if f.k >= 0.995 { return o }
@@ -254,13 +299,16 @@ final class Renderer {
     }
     static var lutDir: URL { Store.root.appendingPathComponent("LUT", isDirectory: true) }
 
-    func lut(_ id: String) -> Data? {
+    func lut(_ f: FilterUse) -> Data? {
+        let id = f.id, car = ((f.car ?? 0) * 30).rounded() / 30, cal = ((f.cal ?? 0) * 30).rounded() / 30, key = car == 0 && cal == 0 ? id : "\(id)|\(car)|\(cal)"
         lock.lock(); defer { lock.unlock() }
-        if let d = luts[id] { return d }
+        if let d = luts[key] { return d }
+        if luts.count > 90 { luts.removeAll() }
         var d: Data? = nil
         if id.hasPrefix("lut:") { d = Self.readCube(Self.lutDir.appendingPathComponent(String(id.dropFirst(4)))) }
-        else if let r = Catalog.filters.first(where: { $0.id == id })?.r { d = Self.bake(r) }
-        if let d { luts[id] = d }
+        else if Filtros.def(id) != nil { d = Filtros.table(id, car: car, cal: cal) }
+        else if let r = Catalog.viejos.first(where: { $0.id == id })?.r { d = Self.bake(r) }
+        if let d { luts[key] = d }
         return d
     }
     static func bake(_ r: Catalog.Recipe, n: Int = 25) -> Data {

@@ -40,7 +40,10 @@ struct Keyframe: Codable, Hashable {
 }
 
 struct SpeedPoint: Codable, Hashable { var x: Double; var v: Double }
-struct FilterUse: Codable, Hashable { var id: String; var k = 1.0 }
+/// `car` y `cal`: Carácter y Calidez, de −1 a 1 (solo en los filtros que los tienen)
+struct FilterUse: Codable, Hashable { var id: String; var k = 1.0; var car: Double? = nil; var cal: Double? = nil }
+/// Marco alrededor de un clip o de todo el vídeo. `vivo`: el filo se rehace en cada fotograma, como en una copia proyectada
+struct MarcoUse: Codable, Hashable { var id: String; var grosor = 0.3; var color = RGBA.white; var esquinas = 0.0; var sombra = 0.0; var irr = 0.5; var semilla = 0; var vivo = false; var texto = "PIPS 400" }
 /// `p`: controles finos tocados por el usuario; los que no están usan el valor del preajuste
 struct FXUse: Codable, Hashable { var id: String; var k = 0.6; var speed = 1.0; var p: [String: Double]? = nil }
 struct AnimUse: Codable, Hashable { var id: String; var dur = 0.5 }
@@ -97,6 +100,7 @@ struct Clip: Codable, Hashable, Identifiable {
     var cut: CutUse? = nil
     var chroma: ChromaUse? = nil
     var mask: MaskUse? = nil
+    var marco: MarcoUse? = nil
     var blend = "normal"
     var animIn: AnimUse? = nil
     var animOut: AnimUse? = nil
@@ -218,6 +222,7 @@ struct Project: Codable, Hashable, Identifiable {
     var layers: [LayerFX] = []
     var muteMain = false
     var hideCaptions = false
+    var marco: MarcoUse? = nil
 
     /// Duración real de la transición i (no puede comerse más de la mitad de cada clip)
     func transDur(_ i: Int) -> Double {

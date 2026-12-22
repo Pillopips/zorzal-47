@@ -54,11 +54,11 @@ enum Prueba {
         do {
             func clip(_ n: String, _ s: Double, _ l: Double) async throws -> Clip { var c = Clip(media: try await Media.add(f(n), to: d)); c.srcStart = s; c.srcDur = c.media.kind == .photo ? l : min(l, c.media.duration - s); return c }
             var a = try await clip("v1.mp4", 0.5, 4), b = try await clip("v2.mp4", 0, 5), c = try await clip("v3.mov", 0, 4), e = try await clip("f1.jpg", 0, 2.5)
-            a.trans = TransUse(id: "proyector", dur: 0.6); a.fill = true; b.curve = SpeedMap.presets[1].2; b.curveName = "heroe"; b.fill = true; b.trans = TransUse(id: "bobina", dur: 0.7)
-            c.filter = FilterUse(id: "petroleo", k: 0.8); c.kfs = [Keyframe(t: 0, v: Xform()), Keyframe(t: 1.5, v: Xform(scale: 1.6, rot: 8))]; c.trans = TransUse(id: "cinta", dur: 0.5); b.fx = [FXUse(id: "f35t", k: 1)]
+            a.trans = TransUse(id: "proyector", dur: 0.6); a.fill = true; a.filter = FilterUse(id: "v:KP4", k: 0.9, car: 0.3); a.fx = [FXUse(id: "mmedio", k: 1)]; a.adjust = ["h4": -0.4, "shS": 0.25]; b.curve = SpeedMap.presets[1].2; b.curveName = "heroe"; b.fill = true; b.trans = TransUse(id: "fugafranja", dur: 0.7)
+            c.filter = FilterUse(id: "r:CineStill 800T", k: 0.9); c.kfs = [Keyframe(t: 0, v: Xform()), Keyframe(t: 1.5, v: Xform(scale: 1.6, rot: 8))]; c.trans = TransUse(id: "cinta", dur: 0.5); b.fx = [FXUse(id: "f35t", k: 1)]
             e.fill = true; e.animLoop = AnimUse(id: "respirar", dur: 2)
             p.main = [a, b, c, e]
-            var o = try await clip("f2.jpg", 0, 2.5); o.start = 0.8; o.xf = Xform(x: 0.2, y: -0.24, scale: 0.42, rot: 6); o.mask = MaskUse(id: "rect", w: 1, h: 1, feather: 0, round: 0.25); o.animIn = AnimUse(id: "pop", dur: 0.5); p.overlays = [o]
+            var o = try await clip("f2.jpg", 0, 2.5); o.start = 0.8; o.xf = Xform(x: 0.2, y: -0.24, scale: 0.42, rot: 6); o.marco = MarcoUse(id: "polaroid", color: RGBA(0.957, 0.941, 0.92), sombra: 0.2); o.animIn = AnimUse(id: "pop", dur: 0.5); p.overlays = [o]
             var x = TextItem(); x.text = "Un día en la costa"; x.start = 0.4; x.dur = 2.6; x.xf.y = -0.05; x.style = Catalog.textPresets()[10].1; x.animIn = AnimUse(id: "letras", dur: 0.7); p.texts = [x]
             let w = ["Hoy", "nos", "vamos", "a", "la", "playa", "con", "la", "cámara", "nueva.", "Y", "mira", "qué", "luz", "tan", "bonita", "hay."]
             p.texts += Media.captions(w.enumerated().map { WordT(s: $1, t: 0.2 + Double($0) * 0.42, d: 0.36) }, maxChars: 20, style: Catalog.captionPresets()[4].1); for i in p.texts.indices.dropFirst() { p.texts[i].lane = 0 }; p.texts[0].lane = 1
@@ -93,12 +93,19 @@ enum Prueba {
 
     static func motor() async {
         let R = Renderer.shared
-        log(out.path); log("núcleos \(R.kernelCount) de \(Catalog.fx.filter { $0.kind == .simple }.count + Catalog.trans.count + 10)")
+        log(out.path); log("núcleos \(R.kernelCount) de \(Catalog.fx.filter { $0.kind == .simple }.count + Catalog.trans.count + 13)")
         let S = CGSize(width: 180, height: 320), a = small("f1.jpg", S), b = small("f2.jpg", S), full = CGSize(width: 540, height: 960), A = small("f2.jpg", full)
         func down(_ i: CIImage) -> CIImage { R.cg(i.cropped(to: CGRect(origin: .zero, size: full))).map { CIImage(cgImage: $0, options: [.colorSpace: NSNull()]).applyingFilter("CILanczosScaleTransform", parameters: ["inputScale": 1 / 3.0]) } ?? i }
         sheet("efectos", Catalog.fx.map { ($0.name, down(R.effect(A, FXUse(id: $0.id, k: $0.kind == .simple ? 0.75 : 1), 0.37))) }, 11, S)
         sheet("transiciones", Catalog.trans.map { ($0.name, R.transitionPreview($0.id, a, b, 0.42)) }, 10, S)
-        sheet("filtros", [("Original", b)] + Catalog.filters.map { ($0.name, R.filter(b, FilterUse(id: $0.id))) }, 9, S)
+        sheet("filtros", [("Original", b)] + Filtros.all.map { ($0.name, R.filter(b, FilterUse(id: $0.id))) }, 12, S)
+        sheet("caracter", Filtros.all.filter { $0.sub != nil }.prefix(5).flatMap { d -> [(String, CIImage)] in
+            [("−car", -1.0, 0.0), ("+car", 1.0, 0.0), ("−cal", 0.0, -1.0), ("+cal", 0.0, 1.0)].map { x in (d.name + x.0, R.filter(b, FilterUse(id: d.id, car: x.1, cal: x.2))) } }, 10, S)
+        sheet("tonos", (0..<8).flatMap { i -> [(String, CIImage)] in [(Catalog.bands[i].0 + " matiz", R.adjust(b, ["h\(i)": 1], 0)), (Catalog.bands[i].0 + " sat", R.adjust(b, ["s\(i)": -1], 0))] }
+              + [("piel −", R.adjust(b, ["piel": -1], 0)), ("piel +", R.adjust(b, ["piel": 1], 0)), ("dividido", R.adjust(b, ["shS": 0.6, "hiS": 0.7], 0))], 10, S)
+        sheet("marcos", Catalog.marcos.flatMap { d -> [(String, CIImage)] in [(d.name, down(R.marco(A, MarcoUse(id: d.id, color: d.color), 0))), (d.name + " 3", down(R.marco(A, MarcoUse(id: d.id, color: .white, semilla: 3), 0)))] }, 7, S)
+        sheet("fugas", Catalog.trans.filter { $0.cat == "Fugas" }.flatMap { d -> [(String, CIImage?)] in [0.2, 0.36, 0.5, 0.64, 0.8].map { k in ("\(d.name) \(k)", R.transitionPreview(d.id, a, b, k)) } }, 10, S)
+        do { let t0 = Date(); _ = Losa.shared.get(tam: 1.3, agl: 0.2, corto: 1080); log(String(format: "losa de grano: %.0f ms", Date().timeIntervalSince(t0) * 1000)) }
         sheet("ajustes", Catalog.adjust.flatMap { d in [-0.8, 0.8].map { v in ("\(d.name) \(v)", R.adjust(b, [d.id: d.bi ? v : abs(v)], 0)) } }, 10, S)
         func txt(_ s: TextStyle, _ cap: Bool, _ f: (inout TextItem) -> Void = { _ in }) -> CIImage {
             var x = TextItem(); x.text = cap ? "Mira qué luz tan bonita" : "Un día en\nla costa"; x.style = s; x.caption = cap; x.dur = 3

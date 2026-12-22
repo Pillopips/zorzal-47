@@ -170,7 +170,7 @@ final class TimelineUIView: UIView, UIScrollViewDelegate, UIGestureRecognizerDel
         for l in q.layers {
             let v = item(.layer(l.id), l.start, l.dur, "l\(l.lane)", hSmall)
             v.backgroundColor = l.kind == "efecto" ? K.fx : K.filt
-            v.label.text = l.fx.flatMap { Catalog.fxDef($0.id)?.name } ?? l.filter.map { f in Catalog.filters.first { $0.id == f.id }?.name ?? "LUT" } ?? "Ajustes"
+            v.label.text = l.fx.flatMap { Catalog.fxDef($0.id)?.name } ?? l.filter.map { f in Catalog.filterName(f.id) } ?? "Ajustes"
         }
         for a in q.audios { audioView(item(.audio(a.id), a.start, a.dur, "a\(a.lane)", hSmall), a) }
         for (s, v) in items where !seen.contains(s) { v.removeFromSuperview(); items[s] = nil }

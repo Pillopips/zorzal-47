@@ -32,7 +32,7 @@ FX(nieve) { UV float4 c = T(uv); float n = h2(floor(uv * sz / 3.0) + floor(t * 2
 FX(entrelazado) { UV float l = step(0.5, fract(uv.y * 90.0)); float o = (l * 2.0 - 1.0) * 0.02 * k * sin(t * 4.0); return T(uv + float2(o, 0)); }
 
 // ---- Retro / película
-FX(fuga) { UV float4 c = T(uv); float a = fbm(float2(uv.x * 1.4 - t * 0.35, uv.y * 0.9 + t * 0.12)); float e = ss(0.42, 1.0, a + 0.85 * abs(uv.x - 0.5 + 0.35 * sin(t * 0.7))); float3 l = mix(float3(1.0, 0.25, 0.05), float3(1.0, 0.75, 0.3), a) * e * 1.9 * k; c.rgb = scr(c.rgb, clamp(l, 0.0, 1.0)) * c.a; return c; }
+
 
 // ---- Lente
 FX(ojopez) { UV float2 c = uv * 2.0 - 1.0; float r = length(c); float2 u = c * mix(1.0, (0.45 + 0.55 * r * r * 0.7), k); return T(u * 0.5 + 0.5); }
@@ -112,7 +112,7 @@ TR(brillo) { TV float4 x = TA(uv), y = TB(uv); float l = 1.0 - lum(x.rgb); retur
 TR(ondas) { TV float2 c = (uv - 0.5) * float2(ar, 1); float r = length(c); float w = sin(r * 40.0 - p * 26.0) * 0.05 * sin(p * 3.14159); float2 u = uv + normalize(c + 1e-5) * w; return mix(TA(u), TB(u), ss(0.25, 0.75, p)); }
 TR(temblor) { TV float q = sin(p * 3.14159); float f = floor(p * 16.0); float2 o = (float2(h1(f), h1(f + 4.0)) - 0.5) * 0.18 * q; float4 r = 0; for (int i = 0; i < 8; i++) { float2 u = mir(uv + o * (1.0 + float(i) * 0.07)); r += p < 0.5 ? TA(u) : TB(u); } return r / 8.0; }
 TR(estirar) { TV float e = ez(p); float q = sin(p * 3.14159); float2 u = uv; u.x = 0.5 + (uv.x - 0.5) * (1.0 - 0.85 * q); float4 r = 0; for (int i = 0; i < 12; i++) { float2 v = u + float2((float(i) / 11.0 - 0.5) * 0.12 * q, 0); r += e < 0.5 ? TA(v) : TB(v); } return r / 12.0; }
-TR(fuga) { TV float q = sin(p * 3.14159); float n = fbm(float2(uv.x * 1.5 - p * 2.0, uv.y)); float3 l = mix(float3(1, 0.3, 0.05), float3(1, 0.85, 0.5), n) * ss(0.15, 0.8, n + q * 0.45) * q * 1.7; float4 c = mix(TA(uv), TB(uv), ss(0.35, 0.65, p)); c.rgb = scr(c.rgb, clamp(l, 0.0, 1.0)); return c; }
+
 TR(cubo) { TV float e = ez(p); float x = uv.x; float s0 = 1.0 - e; if (x < s0) { float q = x / max(s0, 1e-3); float z = 1.0 - 0.35 * e * q; return TA(float2(q, (uv.y - 0.5) / z + 0.5)) * float4(float3(1.0 - 0.6 * e * 0.8), 1) * step(abs(uv.y - 0.5), 0.5 * z); } float q = (x - s0) / max(e, 1e-3); float z = 1.0 - 0.35 * (1.0 - e) * (1.0 - q); return TB(float2(q, (uv.y - 0.5) / z + 0.5)) * float4(float3(0.4 + 0.6 * e), 1) * step(abs(uv.y - 0.5), 0.5 * z); }
 TR(mosaico) { TV float2 g = floor(uv * float2(6, 10)); float n = h2(g) * 0.7; float e = ss(n, n + 0.3, p); float2 f = fract(uv * float2(6, 10)) - 0.5; return max(abs(f.x), abs(f.y)) < e * 0.5 + 0.001 ? TB(uv) : TA(uv); }
 TR(caleido) { TV float q = sin(p * 3.14159); float2 c = (uv - 0.5) * float2(ar, 1); float g = atan2(c.y, c.x) + p * 3.0 * q, r = length(c); float n = 3.14159 / 6.0; float g2 = abs(fmod(g + 62.8318, 2.0 * n) - n); float2 u = mix(uv, mir(float2(cos(g2), sin(g2)) * r / float2(ar, 1) + 0.5), ss(0.0, 0.35, q)); return mix(TA(u), TB(u), ss(0.4, 0.6, p)); }

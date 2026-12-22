@@ -377,6 +377,7 @@ struct Toolbar: View {
         ToolButton(icon: "speaker.wave.3.fill", name: "Sonidos") { m.panel = .sfx }
         ToolButton(icon: "scribble.variable", name: "Dibujar") { draw = true }
         ToolButton(icon: "aspectratio", name: "Formato") { m.panel = .canvas }
+        ToolButton(icon: "photo.artframe", name: "Marco", on: m.p.marco != nil) { m.panel = .marcoTodo }
         ToolButton(icon: "face.smiling", name: "Stickers") { m.panel = .stickers }
     }
     @ViewBuilder var clip: some View {
@@ -393,6 +394,7 @@ struct Toolbar: View {
         ToolButton(icon: "person.crop.rectangle.badge.minus", name: "Quitar fondo", on: c?.cut != nil) { m.panel = .cutout }
         ToolButton(icon: "eyedropper", name: "Croma", on: c?.chroma != nil) { m.panel = .chroma }
         ToolButton(icon: "circle.dashed.inset.filled", name: "Máscara", on: c?.mask != nil) { m.panel = .mask }
+        ToolButton(icon: "photo.artframe", name: "Marco", on: c?.marco != nil) { m.panel = .marco }
         ToolButton(icon: "circle.lefthalf.striped.horizontal", name: "Fusión", on: c?.blend != "normal") { m.panel = .blend }
         ToolButton(icon: "circle.dotted", name: "Opacidad") { m.panel = .opacity }
         ToolButton(icon: "crop", name: "Recortar") { crop = true }

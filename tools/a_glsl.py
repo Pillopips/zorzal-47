@@ -4,13 +4,13 @@ import re, os
 SRC=os.path.join(os.path.dirname(__file__),'..','App','Sources')
 def load():
     t=''
-    for f in ('Comun.h','Kernels.metal','Analogico.metal'): t+=open(os.path.join(SRC,f),encoding='utf-8').read()+'\n'
+    for f in ('Comun.h','Kernels.metal','Analogico.metal','Revelado.metal','Fugas.metal'): t+=open(os.path.join(SRC,f),encoding='utf-8').read()+'\n'
     t=re.sub(r'#include.*|#pragma.*|using namespace.*|typedef.*','',t); t=re.sub(r'//.*','',t)
     return t
 def expand(t):
     """las macros cortas de los efectos"""
-    t=re.sub(r'#define (FX|TR|TR2|UV|TV|T|B|TA|TB)\b.*','',t)
-    t=re.sub(r'\bFX\((\w+)\)',r'extern "C" float4 fx_\1(S s, S b, float2 sz, float t, float k, D d)',t); t=re.sub(r'\bTR2?\((\w+)\)',r'extern "C" float4 tr_\1(S a, S b, float2 sz, float p, D d)',t)
+    t=re.sub(r'#define (FX|TR|TR2|TR3|UV|TV|T|B|TA|TB)\b.*','',t)
+    t=re.sub(r'\bFX\((\w+)\)',r'extern "C" float4 fx_\1(S s, S b, float2 sz, float t, float k, D d)',t); t=re.sub(r'\bTR[23]?\((\w+)\)',r'extern "C" float4 tr_\1(S a, S b, float2 sz, float p, D d)',t)
     t=re.sub(r'\bUV\b','float2 uv = uvOf(d, sz); float ar = sz.x / sz.y;',t); t=re.sub(r'\bTV\b','float2 uv = uvOf(d, sz); float ar = sz.x / sz.y;',t)
     for m,s in (('TA','a'),('TB','b'),('T','s'),('B','b')): t=re.sub(rf'\b{m}\(',f'at({s}, sz, ',t)
     return t
