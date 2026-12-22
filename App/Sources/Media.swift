@@ -277,57 +277,83 @@ enum Media {
         try write(x, dir.appendingPathComponent(n)); return n
     }
 
+    /// Efectos de voz hechos a mano (solo el cambio de tono usa el sistema): suenan igual en cualquier aparato
     static func effect(_ x: [Float], _ id: String, rate: Double = 44100) throws -> [Float] {
-        let e = AVAudioEngine(), pl = AVAudioPlayerNode()
+        func drive(_ x: [Float], _ g: Float) -> [Float] { let n = tanh(g); return x.map { tanh($0 * g * 1.6) / n * 0.7 } }
+        func ring(_ x: [Float], _ f: Double, _ w: Float) -> [Float] {
+            var p = 0.0; let d = 2 * Double.pi * f / rate
+            return x.map { v in p += d; if p > 2 * .pi { p -= 2 * .pi }; return v * (1 - w) + v * w * 1.4 * Float(sin(p)) }
+        }
+        func echo(_ x: [Float], _ t: Double, _ fb: Float, _ w: Float) -> [Float] {
+            let n = max(1, Int(t * rate)); var y = x, o = x
+            for i in x.indices where i >= n { y[i] = x[i] + y[i - n] * fb; o[i] = x[i] * (1 - w * 0.35) + y[i - n] * w }
+            return o
+        }
+        /// Filtro clásico de segundo orden: 0 quita agudos, 1 quita graves, 2 realza una zona
+        func filt(_ x: [Float], _ type: Int, _ f: Double, _ q: Double = 0.75, _ db: Double = 0) -> [Float] {
+            let w = 2 * Double.pi * f / rate, c = cos(w), al = sin(w) / (2 * q), A = pow(10, db / 40)
+            var b = (0.0, 0.0, 0.0), a = (1.0, 0.0, 0.0)
+            switch type {
+            case 0: b = ((1 - c) / 2, 1 - c, (1 - c) / 2); a = (1 + al, -2 * c, 1 - al)
+            case 1: b = ((1 + c) / 2, -(1 + c), (1 + c) / 2); a = (1 + al, -2 * c, 1 - al)
+            default: b = (1 + al * A, -2 * c, 1 - al * A); a = (1 + al / A, -2 * c, 1 - al / A)
+            }
+            var x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0
+            return x.map { v in
+                let i = Double(v), o = (b.0 * i + b.1 * x1 + b.2 * x2 - a.1 * y1 - a.2 * y2) / a.0
+                x2 = x1; x1 = i; y2 = y1; y1 = o; return Float(o)
+            }
+        }
+        /// Reverberación: ocho ecos en paralelo con agudos apagados y cuatro difusores
+        func room(_ x: [Float], _ size: Float, _ damp: Float, _ w: Float) -> [Float] {
+            var sum = [Float](repeating: 0, count: x.count)
+            for n in [1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617] {
+                var buf = [Float](repeating: 0, count: n), k = 0, lp: Float = 0
+                for i in x.indices { let o = buf[k]; lp = o * (1 - damp) + lp * damp; buf[k] = x[i] * 0.03 + lp * size; k += 1; if k == n { k = 0 }; sum[i] += o }
+            }
+            for n in [556, 441, 341, 225] {
+                var buf = [Float](repeating: 0, count: n), k = 0
+                for i in sum.indices { let o = buf[k], v = sum[i]; buf[k] = v + o * 0.5; sum[i] = o - v; k += 1; if k == n { k = 0 } }
+            }
+            return zip(x, sum).map { $0 * (1 - w * 0.5) + $1 * w * 3 }
+        }
+        var o: [Float]
+        switch id {
+        case "helio": o = try pitch(x, 750, rate)
+        case "grave": o = try pitch(x, -420, rate)
+        case "monstruo": o = room(drive(try pitch(x, -900, rate), 3.2), 0.78, 0.4, 0.3)
+        case "robot": o = ring(echo(x, 0.011, 0.72, 0.7), 48, 0.7)
+        case "alien": o = echo(ring(try pitch(x, 350, rate), 27, 0.6), 0.05, 0.4, 0.3)
+        case "eco": o = echo(x, 0.28, 0.45, 0.45)
+        case "catedral": o = room(x, 0.93, 0.25, 0.65)
+        case "sala": o = room(x, 0.8, 0.35, 0.45)
+        case "telefono": o = drive(filt(filt(filt(x, 1, 420), 0, 3100), 2, 1600, 0.9, 7), 1.6)
+        case "megafono": o = drive(filt(filt(filt(x, 1, 520), 0, 4200), 2, 2000, 0.9, 9), 7)
+        case "agua": o = echo(filt(filt(x, 0, 480), 2, 260, 0.9, 6), 0.03, 0.4, 0.4)
+        default: return x
+        }
+        return level(o, 0.95)
+    }
+    private static func pitch(_ x: [Float], _ cents: Float, _ rate: Double) throws -> [Float] {
+        let e = AVAudioEngine(), pl = AVAudioPlayerNode(), tp = AVAudioUnitTimePitch(); tp.pitch = cents
         guard let f = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1), let b = AVAudioPCMBuffer(pcmFormat: f, frameCapacity: AVAudioFrameCount(x.count)) else { return x }
         b.frameLength = AVAudioFrameCount(x.count)
         x.withUnsafeBufferPointer { b.floatChannelData![0].update(from: $0.baseAddress!, count: x.count) }
-        var chain: [AVAudioNode] = []
-        func pitch(_ c: Float) { let p = AVAudioUnitTimePitch(); p.pitch = c; chain.append(p) }
-        func eq(_ bands: [(AVAudioUnitEQFilterType, Float, Float)], _ g: Float = 0) {
-            let q = AVAudioUnitEQ(numberOfBands: bands.count); q.globalGain = g
-            for (i, d) in bands.enumerated() { q.bands[i].filterType = d.0; q.bands[i].frequency = d.1; q.bands[i].gain = d.2; q.bands[i].bandwidth = 0.8; q.bands[i].bypass = false }
-            chain.append(q)
-        }
-        func rev(_ p: AVAudioUnitReverbPreset, _ w: Float) { let r = AVAudioUnitReverb(); r.loadFactoryPreset(p); r.wetDryMix = w; chain.append(r) }
-        func del(_ t: Double, _ fb: Float, _ w: Float) { let d = AVAudioUnitDelay(); d.delayTime = t; d.feedback = fb; d.wetDryMix = w; chain.append(d) }
-        // Saturación y modulación hechas a mano: iguales en cualquier aparato
-        func drive(_ x: [Float], _ g: Float) -> [Float] { let n = tanh(g); return x.map { tanh($0 * g * 1.6) / n * 0.7 } }
-        func ring(_ x: [Float], _ f: Float, _ w: Float) -> [Float] { let s = 2 * Float.pi * f / Float(rate); return x.enumerated().map { $1 * (1 - w) + $1 * w * 1.4 * sin(s * Float($0 % 4410000)) } }
-        var post: ([Float]) -> [Float] = { $0 }
-        switch id {
-        case "helio": pitch(750)
-        case "grave": pitch(-420)
-        case "monstruo": pitch(-900); rev(.mediumRoom, 15); post = { drive($0, 3.2) }
-        case "robot": del(0.011, 72, 55); post = { ring($0, 48, 0.75) }
-        case "alien": pitch(350); del(0.05, 40, 25); post = { ring($0, 27, 0.6) }
-        case "eco": del(0.28, 45, 38)
-        case "catedral": rev(.cathedral, 48)
-        case "sala": rev(.largeRoom, 32)
-        case "telefono": eq([(.highPass, 420, 0), (.lowPass, 3100, 0), (.parametric, 1600, 7)], 4)
-        case "megafono": eq([(.highPass, 520, 0), (.lowPass, 4200, 0), (.parametric, 2000, 9)]); post = { drive($0, 7) }
-        case "agua": eq([(.lowPass, 480, 0), (.parametric, 260, 6)], 3); del(0.03, 40, 30)
-        default: return x
-        }
-        e.attach(pl); chain.forEach { e.attach($0) }
-        var prev: AVAudioNode = pl
-        for n in chain { e.connect(prev, to: n, format: f); prev = n }
-        e.connect(prev, to: e.mainMixerNode, format: f)
+        e.attach(pl); e.attach(tp); e.connect(pl, to: tp, format: f); e.connect(tp, to: e.mainMixerNode, format: f)
         try e.enableManualRenderingMode(.offline, format: f, maximumFrameCount: 4096)
         try e.start(); pl.scheduleBuffer(b); pl.play()
         var out: [Float] = []; out.reserveCapacity(x.count)
         guard let r = AVAudioPCMBuffer(pcmFormat: e.manualRenderingFormat, frameCapacity: 4096) else { return x }
         // El cambio de tono llega con un pequeño retraso: se descuenta para que la voz siga en sincronía
-        let lat = Int(chain.reduce(0.0) { $0 + (($1 as? AVAudioUnit)?.auAudioUnit.latency ?? 0) } * rate)
+        let lat = Int(tp.auAudioUnit.latency * rate)
         while out.count < x.count + lat {
-            let s = try e.renderOffline(4096, to: r)
-            guard s == .success, r.frameLength > 0 else { break }
+            guard try e.renderOffline(4096, to: r) == .success, r.frameLength > 0 else { break }
             out.append(contentsOf: UnsafeBufferPointer(start: r.floatChannelData![0], count: Int(r.frameLength)))
         }
         e.stop()
         if lat > 0, out.count > lat { out.removeFirst(lat) }
         if out.count > x.count { out.removeLast(out.count - x.count) } else if out.count < x.count { out += [Float](repeating: 0, count: x.count - out.count) }
-        return level(post(out), 0.95)
+        return out
     }
     static func level(_ x: [Float], _ to: Float) -> [Float] {
         var m: Float = 0; vDSP_maxmgv(x, 1, &m, vDSP_Length(x.count))
