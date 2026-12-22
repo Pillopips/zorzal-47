@@ -18,7 +18,7 @@ TR3(fuga) {
     float2 uv = uvOf(d, sz), Q = (uv - 0.5) * sz / max(sz.x, sz.y); float q = sin(p * 3.14159), e = pow(q, 1.4); float3 l = float3(0.0);
     for (int i = 0; i < 3; i++) {
         float f = float(i), g = f * 2.2 + 0.6 + p * 1.1; float2 c = float2(cos(g), sin(g)) * mix(0.66, 0.24, e) * float2(0.75, 1.0) + float2((p - 0.5) * 0.35, 0.0), z = rot(Q - c, g + 0.7) / (float2(0.34, 0.16) * (0.65 + 1.15 * e));
-        float n = ns(z * float2(1.4, 3.2) + f * 9.0 + p * 2.0), L = exp(-pow(dot(z, z), 0.8) * 1.2) * (0.45 + 0.9 * n) * (1.15 - 0.2 * f) * e * 2.0; l += tinteFuga(L, i == 0 ? 0.055 : i == 1 ? -0.02 : 0.095);
+        float n = ns(z * float2(1.4, 3.2) + f * 9.0 + p * 2.0), L = exp(-pow(dot(z, z), 0.8) * 1.2) * (0.45 + 0.9 * n) * (1.15 - 0.2 * f) * e * 2.0; l += tinteFuga(L, i == 0 ? 0.040 : i == 1 ? -0.02 : 0.065);
     }
     return conFuga(a, b, sz, uv, ss(0.40, 0.60, p), q, l * vivo(p));
 }

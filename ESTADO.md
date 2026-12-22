@@ -33,6 +33,12 @@ Decidido por el usuario: selección corta de filtros, sin doble exposición en v
 
 Por comprobar en el iPhone: fluidez con receta + marco + grano a la vez.
 
+## Versión 0.4 (segunda pasada al aspecto)
+- «Cuidar luces» en los filtros medidos (0,5 al elegirlos): devuelve a las luces parte del brillo original, que los filtros de foto aplastaban. En KP4 el detalle en las luces pasa del 20 % al 43 % aprox. Comprimir las luces ANTES del filtro no sirve: pierde aún más.
+- «Integración» en el grano medido: quita el realce digital de la cámara antes de poner el grano.
+- Recetas con más carácter y distintas entre sí (factores en `tools/filtros.py`, dict `F` y `EX`); ya no son iguales a las de Editor 2.
+- Fugas: cada color se satura por su cuenta; así lo blanco no se vuelve rosa.
+
 **Aparcado:** una sola app con Foto (Editor 2) y Vídeo (PipsVids). El usuario dijo que ya lo hablaremos; no empezar sin que lo pida. Estudio: PipsVids iría como módulo aparte con sus propios sombreadores (los de Core Image se compilan distinto), Editor 2 sin modificar y con su identificador `com.pillopips.editor2` para conservar la galería; chocan solo los nombres `EditorModel` y `ShareSheet`; habría que sustituir su `UpdateChecker`.
 
 ## Versión 0.2 (primera para instalar)
