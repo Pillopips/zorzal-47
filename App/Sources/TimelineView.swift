@@ -22,7 +22,8 @@ struct Timeline: UIViewRepresentable {
 final class ItemView: UIView {
     let label = UILabel(), badge = UILabel(), wave = CAShapeLayer(), marks = CAShapeLayer(), dots = CAShapeLayer()
     var tiles: [Int: CALayer] = [:]
-    var url: URL?, clip: Clip? { didSet { if clip != oldValue { segs = nil; tileKey = "" } } }
+    var url: URL?
+    var clip: Clip? { didSet { if clip != oldValue { segs = nil; tileKey = "" } } }
     /// En clips con curva: desde qué lado se cuentan las miniaturas (el que no se está moviendo)
     var alFinal = false { didSet { if alFinal != oldValue { tileKey = "" } } }
     private var segs: [(src: Double, srcEnd: Double, out: Double, outEnd: Double)]?, tileKey = ""
