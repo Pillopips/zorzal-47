@@ -357,7 +357,7 @@ struct EffectPanel: View {
             ForEach(Catalog.fx.filter { cat.isEmpty || $0.cat == cat }) { f in
                 Thumb(image: baker.img[f.id], name: f.name, on: on.contains { $0.id == f.id }) {
                     if let i = on.firstIndex(where: { $0.id == f.id }) { var o = on; o.remove(at: i); if multi { set(o, nil) } } else { set(multi ? Array((on + [FXUse(id: f.id)]).suffix(3)) : [FXUse(id: f.id)], nil) }
-                }.onAppear { baker.ask(f.id) { Renderer.shared.effect($0, FXUse(id: f.id, k: 0.75), 0.37) } }
+                }.onAppear { baker.ask(f.id) { Renderer.shared.effect($0, FXUse(id: f.id, k: 0.75), ["destello": 0.04, "golpe": 0.03, "latido": 0.25, "parpadeo": 0.1][f.id] ?? 0.37) } }
             }
         }.padding(.horizontal, 16).padding(.bottom, 10) }
         if let f = on.last {

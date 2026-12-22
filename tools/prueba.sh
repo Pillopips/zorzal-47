@@ -5,7 +5,7 @@ M=media; mkdir -p $M salida
 foto() { curl -sfL --retry 3 "https://picsum.photos/id/$1/$2" -o $M/$3; }
 foto 1011 1080/1920 f1.jpg; foto 64 1080/1920 f2.jpg; foto 1015 1080/1920 f3.jpg; foto 1016 1920/1080 f4.jpg; foto 1027 1080/1920 f5.jpg
 V="-c:v libx264 -pix_fmt yuv420p -crf 18 -c:a aac -shortest"
-Z() { ffmpeg -v error -y -loop 1 -i $M/$1 -f lavfi -i "sine=frequency=$4:sample_rate=44100,volume=0.15" -vf "scale=$5,zoompan=z='1+0.0016*on':x='iw/2-(iw/zoom/2)+$6*sin(on/20)':y='ih/2-(ih/zoom/2)':d=1:s=$5:fps=30,drawtext=text='%{pts\:hms}':fontsize=40:fontcolor=white:x=40:y=40" -t $3 $V $M/$2; }
+Z() { ffmpeg -v error -y -loop 1 -i $M/$1 -f lavfi -i "sine=frequency=$4:sample_rate=44100,volume=0.15" -vf "scale=$5,zoompan=z='1+0.0016*on':x='iw/2-(iw/zoom/2)+$6*sin(on/20)':y='ih/2-(ih/zoom/2)':d=1:s=$5:fps=30" -t $3 $V $M/$2; }
 Z f1.jpg v1.mp4 6 300 1080x1920 30; Z f3.jpg v2.mp4 8 420 1080x1920 60; Z f5.jpg v3h.mp4 5 500 1080x1920 40
 # v3 lleva giro como los vídeos del iPhone
 ffmpeg -v error -y -i $M/v3h.mp4 -vf transpose=2 -c:v libx264 -pix_fmt yuv420p -crf 18 -c:a copy $M/v3t.mov; ffmpeg -v error -y -display_rotation -90 -i $M/v3t.mov -c copy $M/v3.mov
@@ -25,7 +25,7 @@ grep -vE "^\s*$" consola.txt | grep -E "KERNEL|PRUEBA|MONTAJE|rror|atal" | head 
 cp -R $C/Documents/salida/* salida/; cp consola.txt salida/; ls ~/Library/Logs/DiagnosticReports 2>/dev/null; cp ~/Library/Logs/DiagnosticReports/Zorzal* salida/ 2>/dev/null
 xcrun simctl terminate $D $B
 E=salida/export1080.mp4
-if [ -f $E ]; then ffmpeg -v error -y -i $E -vf "fps=2.2,scale=216:-1,drawtext=text='%{pts\:hms}':fontsize=16:fontcolor=yellow:x=4:y=4,tile=10x4" -frames:v 1 salida/export.jpg; ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate,color_space,color_transfer,nb_frames,duration $E | tee salida/export.txt; ffmpeg -v error -y -i $E -lavfi showwavespic=s=1400x200 -frames:v 1 salida/onda.png; ffmpeg -v error -y -i $E -c:v libx264 -crf 27 -vf scale=540:-2 salida/export540.mp4; rm $E; fi
+if [ -f $E ]; then ffmpeg -v error -y -i $E -vf "fps=2.2,scale=216:-1,tile=10x4" -frames:v 1 salida/export.jpg; ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate,color_space,color_transfer,nb_frames,duration $E | tee salida/export.txt; ffmpeg -v error -y -i $E -lavfi showwavespic=s=1400x200 -frames:v 1 salida/onda.png; ffmpeg -v error -y -i $E -c:v libx264 -crf 27 -vf scale=540:-2 salida/export540.mp4; rm $E; fi
 for f in invertido silueta-persona silueta-objeto; do [ -f salida/$f.mov ] && ffmpeg -v error -y -i salida/$f.mov -vf "fps=2,scale=160:-1,tile=8x1" -frames:v 1 salida/$f.jpg; rm -f salida/$f.mov; done
 pant() { n=$1; shift; env "$@" SIMCTL_CHILD_PRUEBA=${P:-ui} xcrun simctl launch --terminate-running-process $D $B >/dev/null; sleep ${W:-6}; xcrun simctl io $D screenshot --type=jpeg salida/ui-$n.jpg 2>/dev/null; }
 P=casa W=5 pant 00-proyectos A=1
