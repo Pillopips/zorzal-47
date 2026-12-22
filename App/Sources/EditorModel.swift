@@ -8,7 +8,7 @@ enum Sel: Hashable { case main(String), overlay(String), text(String), audio(Str
 }
 
 enum Panel: String, Identifiable { var id: String { rawValue }
-    case volume, speed, adjust, filters, effects, layerEffects, layerFilters, layerAdjust, anim, cutout, chroma, mask, blend, opacity, transition
+    case volume, speed, adjust, filters, effects, layerEffects, film, layerFilm, layerFilters, layerAdjust, anim, cutout, chroma, mask, blend, opacity, transition
     case textEdit, captions, captionStyle, voice, voiceFX, audio, sfx, stickers, canvas, beats, kfEase, slip, tts
 }
 

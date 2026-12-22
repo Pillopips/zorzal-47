@@ -38,7 +38,7 @@ final class Renderer {
         ctx = CIContext(mtlDevice: device, options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull(), .cacheIntermediates: false, .name: "pips"])
         photos.countLimit = 24
         if let url = Bundle.main.url(forResource: "default", withExtension: "metallib"), let data = try? Data(contentsOf: url) {
-            let names = Catalog.fx.map { "fx_" + $0.id } + Catalog.trans.map { "tr_" + $0.id } + ["ajuste", "croma", "mascara", "silueta", "contorno"]
+            let names = Catalog.fx.filter { $0.kind == .simple }.map { "fx_" + $0.id } + Catalog.trans.map { "tr_" + $0.id } + ["ajuste", "croma", "mascara", "silueta", "contorno", "cine", "grano_pro", "ventanilla", "cinta_vhs", "minidv"]
             for n in names {
                 do { kernels[n] = try CIKernel(functionName: n, fromMetalLibraryData: data) } catch { print("KERNEL-FALLA \(n): \(error)") }
             }
@@ -197,18 +197,46 @@ final class Renderer {
     func effect(_ i: CIImage, _ f: FXUse, _ t: Double) -> CIImage {
         guard let d = Catalog.fxDef(f.id) else { return i }
         let e = i.extent
-        let rad: Double = ["desenfoque": 0.035 * f.k + 0.004, "desenfpulso": 0.02, "tilt": 0.014, "boceto": 0.006, "comic": 0.004, "crt": 0.01, "rayos": 0.01][f.id] ?? 0.022
+        if d.kind != .simple { return analog(i, d, f, t) }
+        let rad: Double = ["desenfoque": 0.035 * f.k + 0.004, "desenfpulso": 0.02, "tilt": 0.014, "boceto": 0.006, "crt": 0.01, "rayos": 0.01][f.id] ?? 0.022
         let b = d.blur ? blurred(i, Double(max(e.width, e.height)) * rad) : i
         return run("fx_" + f.id, e, [i, b, CIVector(x: e.width, y: e.height), t * f.speed, f.k]) ?? i
+    }
+
+    /// Película, grano, cinta y vídeo digital. Los valores salen del preajuste salvo los que haya tocado el usuario.
+    private func analog(_ i: CIImage, _ d: FXDef, _ f: FXUse, _ t0: Double) -> CIImage {
+        func v(_ k: String) -> Double { f.p?[k] ?? d.v[k] ?? 0 }
+        func q(_ a: Double, _ b: Double, _ c: Double, _ d: Double) -> CIVector { CIVector(x: a, y: b, z: c, w: d) }
+        let e = i.extent, sz = CIVector(x: e.width, y: e.height), t = t0 * f.speed, k = f.k, zero = q(0, 0, 0, 0), side = Double(min(e.width, e.height))
+        var o = i
+        switch d.kind {
+        case .tape:
+            return run("cinta_vhs", e, [o, o, sz, t, q(k, v("def"), v("sang"), v("halo")), q(v("ruido"), v("wob"), v("seg"), v("cab")), q(v("perd"), v("color"), v("lin"), v("ent"))]) ?? i
+        case .dv:
+            return run("minidv", e, [o, o, sz, t, q(k, v("blo"), v("nit"), v("color")), zero, zero]) ?? i
+        case .film:
+            let glow = v("hal") > 0.01 || v("bloom") > 0.01
+            let b = glow ? blurred(o, side * 0.022) : o
+            o = run("cine", e, [o, b, sz, t, q(k, v("tono"), v("suav"), v("hal")), q(v("temb") * k, v("parp"), v("suc"), v("ray")), q(v("vin"), v("fuga"), v("desg"), v("bloom"))]) ?? o
+        default: break
+        }
+        if v("gran") > 0.01 {
+            o = run("grano_pro", e, [o, o, sz, t, q(v("gran") * k, max(0.6, v("tam")), v("rug"), v("cro")), q(v("gs"), v("gm"), v("gh"), v("integ") * min(1, k * 1.2)), q(max(1, v("fps")), 0, 0, 0)]) ?? o
+        }
+        if v("marco") > 0.5, k > 0.02 { o = run("ventanilla", e, [o, o, sz, t, q(v("marco"), v("temb"), 0, 0), zero, zero]) ?? o }
+        return o
     }
 
     func adjust(_ i: CIImage, _ a: [String: Double], _ t: Double) -> CIImage {
         func g(_ k: String) -> Double { a[k] ?? 0 }
         let e = i.extent
         let b = g("claridad") != 0 ? blurred(i, Double(max(e.width, e.height)) * 0.025) : i
-        return run("ajuste", e, [i, b, CIVector(x: e.width, y: e.height), CIVector(x: g("expo"), y: g("contraste") * 0.7, z: g("luces"), w: g("sombras")),
+        let sz = CIVector(x: e.width, y: e.height)
+        let o = run("ajuste", e, [i, b, sz, CIVector(x: g("expo"), y: g("contraste") * 0.7, z: g("luces"), w: g("sombras")),
                                  CIVector(x: g("blancos"), y: g("negros"), z: g("sat"), w: g("viveza")), CIVector(x: g("temp"), y: g("tinte"), z: g("fade"), w: g("vineta")),
-                                 CIVector(x: g("nitidez"), y: g("claridad"), z: g("grano"), w: t)]) ?? i
+                                 CIVector(x: g("nitidez"), y: g("claridad"), z: 0, w: t)]) ?? i
+        guard g("grano") > 0.01 else { return o }
+        return run("grano_pro", e, [o, o, sz, t, CIVector(x: g("grano"), y: 1.8, z: 0.45, w: 0.35), CIVector(x: 0.7, y: 1, z: 0.45, w: 0.35), CIVector(x: 24, y: 0, z: 0, w: 0)]) ?? o
     }
 
     // MARK: Filtros

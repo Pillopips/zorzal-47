@@ -369,13 +369,14 @@ struct Toolbar: View {
         ToolButton(icon: "mic.fill", name: "Voz") { m.panel = .voice }
         ToolButton(icon: "captions.bubble.fill", name: "Subtítulos") { m.panel = .captions }
         ToolButton(icon: "square.on.square", name: "Capa") { pick = .overlay }
+        ToolButton(icon: "film", name: "Película") { m.panel = .layerFilm }
         ToolButton(icon: "sparkles", name: "Efectos") { m.panel = .layerEffects }
         ToolButton(icon: "camera.filters", name: "Filtros") { m.panel = .layerFilters }
         ToolButton(icon: "slider.horizontal.3", name: "Ajustes") { m.addLayer(LayerFX(kind: "ajuste")); m.panel = .layerAdjust }
         ToolButton(icon: "speaker.wave.3.fill", name: "Sonidos") { m.panel = .sfx }
-        ToolButton(icon: "face.smiling", name: "Stickers") { m.panel = .stickers }
         ToolButton(icon: "scribble.variable", name: "Dibujar") { draw = true }
         ToolButton(icon: "aspectratio", name: "Formato") { m.panel = .canvas }
+        ToolButton(icon: "face.smiling", name: "Stickers") { m.panel = .stickers }
     }
     @ViewBuilder var clip: some View {
         let c = m.clip, v = c?.media.kind == .video
@@ -385,7 +386,8 @@ struct Toolbar: View {
         ToolButton(icon: "slider.horizontal.3", name: "Ajustar", on: !(c?.adjust.isEmpty ?? true)) { m.panel = .adjust }
         ToolButton(icon: "trash", name: "Eliminar") { m.delete() }
         ToolButton(icon: "camera.filters", name: "Filtros", on: c?.filter != nil) { m.panel = .filters }
-        ToolButton(icon: "sparkles", name: "Efectos", on: !(c?.fx.isEmpty ?? true)) { m.panel = .effects }
+        ToolButton(icon: "film", name: "Película", on: c?.fx.contains { PanelView.analog($0) } ?? false) { m.panel = .film }
+        ToolButton(icon: "sparkles", name: "Efectos", on: c?.fx.contains { !PanelView.analog($0) } ?? false) { m.panel = .effects }
         ToolButton(icon: "figure.walk.motion", name: "Animación", on: c?.animIn != nil || c?.animOut != nil || c?.animLoop != nil) { m.panel = .anim }
         ToolButton(icon: "person.crop.rectangle.badge.minus", name: "Quitar fondo", on: c?.cut != nil) { m.panel = .cutout }
         ToolButton(icon: "eyedropper", name: "Croma", on: c?.chroma != nil) { m.panel = .chroma }
@@ -430,7 +432,7 @@ struct Toolbar: View {
     }
     @ViewBuilder var layer: some View {
         let l = m.layerFX
-        ToolButton(icon: l?.kind == "efecto" ? "sparkles" : l?.kind == "filtro" ? "camera.filters" : "slider.horizontal.3", name: "Cambiar") { m.panel = l?.kind == "efecto" ? .layerEffects : l?.kind == "filtro" ? .layerFilters : .layerAdjust }
+        ToolButton(icon: l?.kind == "efecto" ? (l?.fx.map(PanelView.analog) ?? false ? "film" : "sparkles") : l?.kind == "filtro" ? "camera.filters" : "slider.horizontal.3", name: "Cambiar") { m.panel = l?.kind == "efecto" ? (l?.fx.map(PanelView.analog) ?? false ? .layerFilm : .layerEffects) : l?.kind == "filtro" ? .layerFilters : .layerAdjust }
         ToolButton(icon: "square.split.2x1", name: "Dividir") { m.split() }
         ToolButton(icon: "arrow.left.and.right", name: "Todo el vídeo") { m.editLayer { $0.start = 0; $0.dur = m.p.duration }; m.edit { EditorModel.fixLanes(&$0) } }
         ToolButton(icon: "plus.square.on.square", name: "Duplicar") { m.duplicate() }

@@ -20,10 +20,12 @@ xcrun simctl status_bar $D override --time 9:41 --batteryState charged --battery
 xcrun simctl install $D $APP
 C=$(xcrun simctl get_app_container $D $B data); mkdir -p $C/Documents/prueba; cp $M/*.{jpg,mp4,mov,m4a} $C/Documents/prueba/
 SIMCTL_CHILD_PRUEBA=motor xcrun simctl launch --console-pty $D $B > consola.txt 2>&1 &
-for i in $(seq 1 300); do [ -f $C/Documents/salida/fin ] && break; sleep 2; kill -0 $! 2>/dev/null || break; done
+PID=$!
+for i in $(seq 1 330); do [ -f $C/Documents/salida/fin ] && break; sleep 2; kill -0 $PID 2>/dev/null || break; done
 grep -vE "^\s*$" consola.txt | grep -E "KERNEL|PRUEBA|MONTAJE|rror|atal" | head -80 | cut -c1-300
 cp -R $C/Documents/salida/* salida/; cp consola.txt salida/; ls ~/Library/Logs/DiagnosticReports 2>/dev/null; cp ~/Library/Logs/DiagnosticReports/Zorzal* salida/ 2>/dev/null
-xcrun simctl terminate $D $B
+cp $M/f1.jpg $M/f2.jpg $M/f3.jpg $M/f5.jpg salida/
+xcrun simctl terminate $D $B; kill $PID
 E=salida/export1080.mp4
 if [ -f $E ]; then ffmpeg -v error -y -i $E -vf "fps=2.2,scale=216:-1,tile=10x4" -frames:v 1 salida/export.jpg; ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate,color_space,color_transfer,nb_frames,duration $E | tee salida/export.txt; ffmpeg -v error -y -i $E -lavfi showwavespic=s=1400x200 -frames:v 1 salida/onda.png; ffmpeg -v error -y -i $E -c:v libx264 -crf 27 -vf scale=540:-2 salida/export540.mp4; rm $E; fi
 for f in invertido silueta-persona silueta-objeto; do [ -f salida/$f.mov ] && ffmpeg -v error -y -i salida/$f.mov -vf "fps=2,scale=160:-1,tile=8x1" -frames:v 1 salida/$f.jpg; rm -f salida/$f.mov; done
@@ -31,7 +33,7 @@ pant() { n=$1; shift; env "$@" SIMCTL_CHILD_PRUEBA=${P:-ui} xcrun simctl launch 
 P=casa W=5 pant 00-proyectos A=1
 W=11 pant 01-editor A=1
 pant 02-clip SIMCTL_CHILD_SEL=main; pant 03-velocidad SIMCTL_CHILD_SEL=main SIMCTL_CHILD_N=1 SIMCTL_CHILD_PANEL=speed SIMCTL_CHILD_T=5
-pant 04-efectos SIMCTL_CHILD_PANEL=layerEffects SIMCTL_CHILD_T=5; pant 05-transicion SIMCTL_CHILD_SEL=trans SIMCTL_CHILD_PANEL=transition SIMCTL_CHILD_T=3.6
+pant 04-pelicula SIMCTL_CHILD_PANEL=layerFilm SIMCTL_CHILD_T=5; pant 04b-efectos SIMCTL_CHILD_SEL=main SIMCTL_CHILD_N=1 SIMCTL_CHILD_PANEL=film SIMCTL_CHILD_T=5; pant 05-transicion SIMCTL_CHILD_SEL=trans SIMCTL_CHILD_PANEL=transition SIMCTL_CHILD_T=3.6
 pant 06-texto SIMCTL_CHILD_SEL=text SIMCTL_CHILD_PANEL=textEdit; pant 07-subs SIMCTL_CHILD_SEL=cap SIMCTL_CHILD_PANEL=captionStyle
 pant 08-ajustes SIMCTL_CHILD_SEL=main SIMCTL_CHILD_PANEL=adjust; pant 09-filtros SIMCTL_CHILD_SEL=main SIMCTL_CHILD_PANEL=filters
 pant 10-audio SIMCTL_CHILD_SEL=audio SIMCTL_CHILD_PANEL=beats; pant 11-mascara SIMCTL_CHILD_SEL=overlay SIMCTL_CHILD_PANEL=mask

@@ -1,51 +1,94 @@
 import Foundation
 
-struct FXDef: Identifiable { let id: String; let name: String; let cat: String; var blur = false }
+struct FXDef: Identifiable {
+    enum Kind { case simple, film, grain, tape, dv }
+    let id: String; let name: String; let cat: String
+    var blur = false
+    var kind = Kind.simple
+    var v: [String: Double] = [:]        // valores del preajuste
+}
+struct FXParam { let id: String; let name: String; var lo = 0.0; var hi = 1.0; var group = "" }
 
 enum Catalog {
+    // MARK: Película y cinta: un motor por familia y muchos controles
+    static let grainParams: [FXParam] = [
+        .init(id: "gran", name: "Cantidad", hi: 1.5, group: "Grano"), .init(id: "tam", name: "Tamaño", lo: 0.8, hi: 6, group: "Grano"), .init(id: "rug", name: "Rugosidad", group: "Grano"), .init(id: "cro", name: "Color", group: "Grano"),
+        .init(id: "integ", name: "Integración", group: "Grano"), .init(id: "gs", name: "En sombras", hi: 1.5, group: "Grano"), .init(id: "gm", name: "En medios", hi: 1.5, group: "Grano"), .init(id: "gh", name: "En luces", hi: 1.5, group: "Grano"), .init(id: "fps", name: "Cadencia", lo: 6, hi: 30, group: "Grano")]
+    static let filmParams: [FXParam] = [
+        .init(id: "hal", name: "Halación", hi: 1.5, group: "Luz"), .init(id: "bloom", name: "Resplandor", group: "Luz"), .init(id: "fuga", name: "Fuga de luz", group: "Luz"), .init(id: "vin", name: "Viñeta", group: "Luz"),
+        .init(id: "suav", name: "Suavidad", group: "Óptica"), .init(id: "desg", name: "Desgaste", group: "Óptica"),
+        .init(id: "temb", name: "Vaivén", hi: 1.5, group: "Proyector"), .init(id: "parp", name: "Parpadeo", group: "Proyector"), .init(id: "suc", name: "Suciedad", group: "Proyector"), .init(id: "ray", name: "Rayas", group: "Proyector")] + grainParams
+    static let tapeParams: [FXParam] = [
+        .init(id: "def", name: "Definición", group: "Señal"), .init(id: "sang", name: "Sangrado", group: "Señal"), .init(id: "halo", name: "Realce", group: "Señal"), .init(id: "ruido", name: "Ruido", hi: 1.5, group: "Señal"), .init(id: "color", name: "Desgaste", group: "Señal"),
+        .init(id: "wob", name: "Inestable", hi: 1.5, group: "Cinta"), .init(id: "seg", name: "Seguimiento", group: "Cinta"), .init(id: "cab", name: "Cabezal", group: "Cinta"), .init(id: "perd", name: "Pérdidas", group: "Cinta"),
+        .init(id: "lin", name: "Líneas", group: "Pantalla"), .init(id: "ent", name: "Entrelazado", group: "Pantalla")]
+    static let dvParams: [FXParam] = [.init(id: "blo", name: "Compresión", group: "Vídeo digital"), .init(id: "nit", name: "Nitidez dura", group: "Vídeo digital"), .init(id: "color", name: "Desgaste", group: "Vídeo digital")]
+    static func params(_ d: FXDef) -> [FXParam] { switch d.kind { case .film: return filmParams; case .grain: return grainParams; case .tape: return tapeParams; case .dv: return dvParams; case .simple: return [] } }
+    /// Tipo de película (respuesta de color) y ventanilla
+    static let stocks: [(Double, String)] = [(0, "Neutra"), (1, "Luz día"), (2, "Tungsteno"), (3, "Diapositiva"), (4, "Desvaída"), (5, "Blanco y negro")]
+    static let gates: [(Double, String)] = [(0, "Sin marco"), (4, "35 mm"), (3, "16 mm"), (1, "Super 8"), (2, "8 mm")]
+
+    private static func g(_ gran: Double, _ tam: Double, _ rug: Double, _ cro: Double, _ fps: Double = 24, _ s: (Double, Double, Double) = (0.7, 1, 0.45), _ integ: Double = 0.35) -> [String: Double] {
+        ["gran": gran, "tam": tam, "rug": rug, "cro": cro, "fps": fps, "gs": s.0, "gm": s.1, "gh": s.2, "integ": integ]
+    }
+    private static func film(_ id: String, _ name: String, _ tono: Double, suav: Double, hal: Double, temb: Double, parp: Double, suc: Double, ray: Double = 0, vin: Double, fuga: Double = 0, desg: Double = 0, bloom: Double = 0.15, marco: Double = 0, _ grain: [String: Double]) -> FXDef {
+        FXDef(id: id, name: name, cat: "Película", kind: .film, v: ["tono": tono, "suav": suav, "hal": hal, "temb": temb, "parp": parp, "suc": suc, "ray": ray, "vin": vin, "fuga": fuga, "desg": desg, "bloom": bloom, "marco": marco].merging(grain) { $1 })
+    }
+    private static func tape(_ id: String, _ name: String, _ a: [Double]) -> FXDef {
+        FXDef(id: id, name: name, cat: "Cinta", kind: .tape, v: Dictionary(uniqueKeysWithValues: zip(["def", "sang", "halo", "ruido", "wob", "seg", "cab", "perd", "color", "lin", "ent"], a)))
+    }
+    private static func grain(_ id: String, _ name: String, _ v: [String: Double]) -> FXDef { FXDef(id: id, name: name, cat: "Grano", kind: .grain, v: v) }
+
     static let fx: [FXDef] = [
-        .init(id: "latido", name: "Latido", cat: "Movimiento"), .init(id: "temblor", name: "Temblor", cat: "Movimiento"),
-        .init(id: "camara", name: "Cámara en mano", cat: "Movimiento"), .init(id: "zoomlento", name: "Zoom lento", cat: "Movimiento"),
-        .init(id: "golpe", name: "Golpe de zoom", cat: "Movimiento"), .init(id: "estrobo", name: "Estrobo", cat: "Movimiento"),
-        .init(id: "parpadeo", name: "Parpadeo", cat: "Movimiento"), .init(id: "cinta", name: "Cinta", cat: "Movimiento"),
-        .init(id: "rgb", name: "RGB", cat: "Glitch"), .init(id: "glitch", name: "Glitch", cat: "Glitch"), .init(id: "bloques", name: "Datos rotos", cat: "Glitch"),
-        .init(id: "nieve", name: "Sin señal", cat: "Glitch"), .init(id: "entrelazado", name: "Entrelazado", cat: "Glitch"), .init(id: "crt", name: "Tele antigua", cat: "Glitch", blur: true),
-        .init(id: "vhs", name: "VHS", cat: "Retro"), .init(id: "pelicula", name: "Super 8", cat: "Retro", blur: true), .init(id: "cineviejo", name: "Cine mudo", cat: "Retro"),
-        .init(id: "grano", name: "Grano", cat: "Retro"), .init(id: "polvo", name: "Polvo", cat: "Retro"), .init(id: "fuga", name: "Fuga de luz", cat: "Retro"),
-        .init(id: "halacion", name: "Halación", cat: "Retro", blur: true), .init(id: "vineta", name: "Viñeta", cat: "Retro"),
-        .init(id: "sueno", name: "Sueño", cat: "Luz", blur: true), .init(id: "neon", name: "Bordes neón", cat: "Luz"), .init(id: "arcoiris", name: "Arcoíris", cat: "Luz"),
-        .init(id: "destello", name: "Destello", cat: "Luz", blur: true), .init(id: "disco", name: "Disco", cat: "Luz"), .init(id: "rayos", name: "Rayos", cat: "Luz", blur: true),
-        .init(id: "desenfoque", name: "Desenfoque", cat: "Lente", blur: true), .init(id: "desenfpulso", name: "Enfoque vivo", cat: "Lente", blur: true),
-        .init(id: "movimiento", name: "Movimiento", cat: "Lente"), .init(id: "radial", name: "Zoom radial", cat: "Lente"), .init(id: "girozoom", name: "Giro radial", cat: "Lente"),
-        .init(id: "tilt", name: "Miniatura", cat: "Lente", blur: true), .init(id: "ojopez", name: "Ojo de pez", cat: "Lente"), .init(id: "cromatica", name: "Aberración", cat: "Lente"),
-        .init(id: "espejo", name: "Espejo", cat: "Deformar"), .init(id: "espejo4", name: "Espejo ×4", cat: "Deformar"), .init(id: "caleido", name: "Caleidoscopio", cat: "Deformar"),
-        .init(id: "ondas", name: "Ondas", cat: "Deformar"), .init(id: "gota", name: "Gota", cat: "Deformar"), .init(id: "remolino", name: "Remolino", cat: "Deformar"),
-        .init(id: "cristal", name: "Cristal", cat: "Deformar"), .init(id: "calor", name: "Calor", cat: "Deformar"),
-        .init(id: "clones", name: "Clones", cat: "Partida"), .init(id: "eco", name: "Eco", cat: "Partida"), .init(id: "rejilla", name: "Collage", cat: "Partida"),
-        .init(id: "dos", name: "Doble", cat: "Partida"), .init(id: "tres", name: "Triple", cat: "Partida"), .init(id: "cuatro", name: "Pop ×4", cat: "Partida"),
-        .init(id: "pixel", name: "Píxel", cat: "Estilo"), .init(id: "semitono", name: "Semitono", cat: "Estilo"), .init(id: "poster", name: "Póster", cat: "Estilo"),
-        .init(id: "boceto", name: "Boceto", cat: "Estilo", blur: true), .init(id: "comic", name: "Cómic", cat: "Estilo", blur: true), .init(id: "duotono", name: "Duotono", cat: "Estilo"),
-        .init(id: "termica", name: "Térmica", cat: "Estilo"), .init(id: "nocturna", name: "Visión nocturna", cat: "Estilo"), .init(id: "negativo", name: "Negativo", cat: "Estilo"),
-        .init(id: "selectivo", name: "Solo rojo", cat: "Estilo"), .init(id: "ciclo", name: "Colores vivos", cat: "Estilo"),
+        film("f35", "35 mm", 1, suav: 0.10, hal: 0.45, temb: 0.18, parp: 0.12, suc: 0.08, vin: 0.22, g(0.34, 1.5, 0.35, 0.4)),
+        film("f35t", "35 mm tungsteno", 2, suav: 0.10, hal: 1.0, temb: 0.18, parp: 0.12, suc: 0.08, vin: 0.25, bloom: 0.25, g(0.5, 1.7, 0.45, 0.45)),
+        film("f35n", "35 mm neutro", 0, suav: 0.06, hal: 0.3, temb: 0.12, parp: 0.08, suc: 0.04, vin: 0.12, bloom: 0.1, g(0.32, 1.5, 0.35, 0.35)),
+        film("f16", "16 mm", 1, suav: 0.32, hal: 0.5, temb: 0.4, parp: 0.3, suc: 0.3, ray: 0.12, vin: 0.35, desg: 0.12, bloom: 0.2, g(0.62, 2.3, 0.5, 0.32)),
+        film("f16bn", "16 mm B/N", 5, suav: 0.3, hal: 0, temb: 0.4, parp: 0.3, suc: 0.3, ray: 0.12, vin: 0.35, bloom: 0.25, g(0.75, 2.4, 0.55, 0)),
+        film("s8", "Super 8", 1, suav: 0.6, hal: 0.6, temb: 0.8, parp: 0.55, suc: 0.5, ray: 0.3, vin: 0.55, fuga: 0.35, desg: 0.25, bloom: 0.25, marco: 1, g(0.8, 3.1, 0.6, 0.3, 18)),
+        film("f8", "8 mm", 3, suav: 0.78, hal: 0.5, temb: 1.0, parp: 0.7, suc: 0.7, ray: 0.5, vin: 0.65, fuga: 0.35, desg: 0.35, bloom: 0.2, marco: 2, g(0.92, 3.7, 0.65, 0.25, 16)),
+        film("f35bn", "35 mm B/N", 5, suav: 0.1, hal: 0, temb: 0.18, parp: 0.12, suc: 0.1, vin: 0.25, g(0.6, 1.9, 0.5, 0)),
+        film("diapo", "Diapositiva", 3, suav: 0.08, hal: 0.2, temb: 0, parp: 0, suc: 0.05, vin: 0.2, bloom: 0.1, g(0.26, 1.4, 0.3, 0.35)),
+        film("caduca", "Bobina caducada", 4, suav: 0.45, hal: 0.3, temb: 0.6, parp: 0.5, suc: 0.7, ray: 0.5, vin: 0.45, fuga: 0.5, desg: 0.5, bloom: 0.2, g(0.75, 2.7, 0.6, 0.4, 18)),
+        film("mudo", "Cine mudo", 5, suav: 0.55, hal: 0, temb: 0.9, parp: 0.9, suc: 0.9, ray: 0.8, vin: 0.8, bloom: 0.2, marco: 4, g(0.8, 2.7, 0.6, 0, 16)),
+
+        //                              def   sang  halo  ruido inest segui cabez pérd  desg  lín   entr
+        tape("vhs", "VHS",             [0.45, 0.50, 0.45, 0.45, 0.45, 0.00, 0.55, 0.25, 0.35, 0.30, 0.60]),
+        tape("vhsep", "VHS larga duración", [0.20, 0.70, 0.60, 0.75, 0.65, 0.25, 0.75, 0.50, 0.55, 0.30, 0.70]),
+        tape("vhsmal", "VHS gastada",  [0.15, 0.85, 0.65, 1.00, 0.95, 0.85, 1.00, 0.95, 0.85, 0.35, 0.80]),
+        tape("video8", "Video8",       [0.70, 0.35, 0.60, 0.35, 0.25, 0.00, 0.20, 0.15, 0.20, 0.20, 0.60]),
+        tape("betacam", "Tele de los 90", [1.00, 0.14, 0.50, 0.16, 0.08, 0.00, 0.00, 0.00, 0.05, 0.20, 0.40]),
+        FXDef(id: "minidv", name: "MiniDV", cat: "Cinta", kind: .dv, v: ["blo": 0.6, "nit": 0.6, "color": 0.3]),
+        FXDef(id: "crt", name: "Tele de tubo", cat: "Cinta", blur: true), FXDef(id: "nieve", name: "Sin señal", cat: "Cinta"),
+
+        grain("g50", "35 mm · 50", g(0.28, 1.3, 0.3, 0.3)), grain("g250", "35 mm · 250", g(0.45, 1.6, 0.4, 0.35)), grain("g500", "35 mm · 500", g(0.58, 1.8, 0.45, 0.4)), grain("g800", "35 mm · 800", g(0.7, 2.0, 0.5, 0.4)),
+        grain("g16", "16 mm", g(0.8, 2.6, 0.5, 0.3)), grain("gs8", "Super 8", g(0.9, 3.2, 0.6, 0.28, 18)), grain("g8", "8 mm", g(1.0, 3.8, 0.65, 0.25, 16)),
+        grain("gbn", "B/N · 400", g(0.7, 2.0, 0.55, 0)), grain("gbn32", "B/N · 3200", g(1.05, 2.9, 0.75, 0, 24, (0.9, 1, 0.5), 0.6)),
+
+        .init(id: "halacion", name: "Halación", cat: "Luz", kind: .film, v: ["hal": 1.1]), .init(id: "sueno", name: "Filtro difusor", cat: "Luz", blur: true), .init(id: "fuga", name: "Fuga de luz", cat: "Luz"),
+        .init(id: "rayos", name: "Rayos", cat: "Luz", blur: true), .init(id: "destello", name: "Destello", cat: "Luz", blur: true), .init(id: "polvo", name: "Polvo y pelos", cat: "Luz", kind: .film, v: ["suc": 0.95, "ray": 0.35]),
+        .init(id: "vineta", name: "Viñeta", cat: "Óptica", kind: .film, v: ["vin": 0.9]), .init(id: "cromatica", name: "Aberración", cat: "Óptica"), .init(id: "desenfoque", name: "Desenfoque", cat: "Óptica", blur: true), .init(id: "desenfpulso", name: "Foco vivo", cat: "Óptica", blur: true),
+        .init(id: "tilt", name: "Basculante", cat: "Óptica", blur: true), .init(id: "movimiento", name: "Movimiento", cat: "Óptica"), .init(id: "radial", name: "Zoom radial", cat: "Óptica"), .init(id: "girozoom", name: "Giro radial", cat: "Óptica"), .init(id: "ojopez", name: "Ojo de pez", cat: "Óptica"),
+        .init(id: "camara", name: "Cámara en mano", cat: "Cámara"), .init(id: "zoomlento", name: "Zoom lento", cat: "Cámara"), .init(id: "golpe", name: "Golpe de zoom", cat: "Cámara"), .init(id: "temblor", name: "Temblor", cat: "Cámara"), .init(id: "parpadeo", name: "Parpadeo", cat: "Cámara"), .init(id: "estrobo", name: "Estrobo", cat: "Cámara"),
+        .init(id: "rgb", name: "RGB", cat: "Digital"), .init(id: "glitch", name: "Glitch", cat: "Digital"), .init(id: "bloques", name: "Datos rotos", cat: "Digital"), .init(id: "entrelazado", name: "Entrelazado", cat: "Digital"), .init(id: "pixel", name: "Píxel", cat: "Digital"),
+        .init(id: "eco", name: "Eco", cat: "Extra"), .init(id: "clones", name: "Clones", cat: "Extra"), .init(id: "dos", name: "Doble", cat: "Extra"), .init(id: "tres", name: "Triple", cat: "Extra"), .init(id: "rejilla", name: "Collage", cat: "Extra"),
+        .init(id: "espejo", name: "Espejo", cat: "Extra"), .init(id: "espejo4", name: "Espejo ×4", cat: "Extra"), .init(id: "caleido", name: "Caleidoscopio", cat: "Extra"), .init(id: "ondas", name: "Ondas", cat: "Extra"), .init(id: "gota", name: "Gota", cat: "Extra"), .init(id: "remolino", name: "Remolino", cat: "Extra"),
+        .init(id: "cristal", name: "Cristal", cat: "Extra"), .init(id: "calor", name: "Calor", cat: "Extra"), .init(id: "semitono", name: "Semitono", cat: "Extra"), .init(id: "poster", name: "Póster", cat: "Extra"), .init(id: "boceto", name: "Boceto", cat: "Extra", blur: true), .init(id: "duotono", name: "Duotono", cat: "Extra"),
+        .init(id: "termica", name: "Térmica", cat: "Extra"), .init(id: "nocturna", name: "Visión nocturna", cat: "Extra"), .init(id: "negativo", name: "Negativo", cat: "Extra"), .init(id: "selectivo", name: "Solo rojo", cat: "Extra"), .init(id: "neon", name: "Bordes", cat: "Extra"), .init(id: "latido", name: "Latido", cat: "Extra"), .init(id: "cinta", name: "Desfile", cat: "Extra"),
     ]
-    static let fxCats = ["Movimiento", "Glitch", "Retro", "Luz", "Lente", "Deformar", "Partida", "Estilo"]
+    static let filmCats = ["Película", "Cinta", "Grano"], fxCats = ["Luz", "Óptica", "Cámara", "Digital", "Extra"]
     static func fxDef(_ id: String) -> FXDef? { fx.first { $0.id == id } }
 
     static let trans: [FXDef] = [
-        .init(id: "fundido", name: "Fundido", cat: "Básicas"), .init(id: "negro", name: "A negro", cat: "Básicas"), .init(id: "blanco", name: "A blanco", cat: "Básicas"),
-        .init(id: "desenfoque", name: "Desenfoque", cat: "Básicas"), .init(id: "brillo", name: "Por brillo", cat: "Básicas"),
-        .init(id: "acercar", name: "Acercar", cat: "Cámara"), .init(id: "alejar", name: "Alejar", cat: "Cámara"), .init(id: "giro", name: "Giro", cat: "Cámara"),
-        .init(id: "latigoizq", name: "Barrido izq.", cat: "Cámara"), .init(id: "latigoder", name: "Barrido der.", cat: "Cámara"), .init(id: "latigoarriba", name: "Barrido arriba", cat: "Cámara"),
-        .init(id: "temblor", name: "Temblor", cat: "Cámara"), .init(id: "estirar", name: "Estirar", cat: "Cámara"),
-        .init(id: "empujarizq", name: "Empujar izq.", cat: "Mover"), .init(id: "empujarder", name: "Empujar der.", cat: "Mover"), .init(id: "empujararriba", name: "Empujar arriba", cat: "Mover"),
-        .init(id: "empujarabajo", name: "Empujar abajo", cat: "Mover"), .init(id: "cubrir", name: "Cubrir", cat: "Mover"), .init(id: "puertas", name: "Puertas", cat: "Mover"), .init(id: "cubo", name: "Cubo", cat: "Mover"),
-        .init(id: "flash", name: "Flash", cat: "Luz"), .init(id: "fuga", name: "Fuga de luz", cat: "Luz"), .init(id: "quemado", name: "Quemado", cat: "Luz"), .init(id: "tinta", name: "Tinta", cat: "Luz"),
-        .init(id: "glitch", name: "Glitch", cat: "Glitch"), .init(id: "rgb", name: "RGB", cat: "Glitch"), .init(id: "pixel", name: "Píxel", cat: "Glitch"), .init(id: "mosaico", name: "Mosaico", cat: "Glitch"),
-        .init(id: "ondas", name: "Ondas", cat: "Glitch"), .init(id: "caleido", name: "Caleidoscopio", cat: "Glitch"),
-        .init(id: "circulo", name: "Círculo", cat: "Formas"), .init(id: "cierre", name: "Cierre", cat: "Formas"), .init(id: "corazon", name: "Corazón", cat: "Formas"), .init(id: "reloj", name: "Reloj", cat: "Formas"),
-        .init(id: "barrido", name: "Cortina", cat: "Formas"), .init(id: "diagonal", name: "Diagonal", cat: "Formas"), .init(id: "persianas", name: "Persianas", cat: "Formas"),
+        .init(id: "fundido", name: "Fundido", cat: "Cine"), .init(id: "negro", name: "A negro", cat: "Cine"), .init(id: "blanco", name: "A blanco", cat: "Cine"), .init(id: "proyector", name: "Salto de proyector", cat: "Cine"), .init(id: "bobina", name: "Fin de bobina", cat: "Cine"),
+        .init(id: "fuga", name: "Fuga de luz", cat: "Cine"), .init(id: "quemado", name: "Celuloide quemado", cat: "Cine"), .init(id: "cinta", name: "Corte de cinta", cat: "Cine"), .init(id: "brillo", name: "Por luminosidad", cat: "Cine"), .init(id: "flash", name: "Flash", cat: "Cine"), .init(id: "desenfoque", name: "Desenfoque", cat: "Cine"), .init(id: "tinta", name: "Tinta", cat: "Cine"),
+        .init(id: "acercar", name: "Acercar", cat: "Cámara"), .init(id: "alejar", name: "Alejar", cat: "Cámara"), .init(id: "giro", name: "Giro", cat: "Cámara"), .init(id: "latigoizq", name: "Barrido izq.", cat: "Cámara"), .init(id: "latigoder", name: "Barrido der.", cat: "Cámara"), .init(id: "latigoarriba", name: "Barrido arriba", cat: "Cámara"), .init(id: "temblor", name: "Temblor", cat: "Cámara"),
+        .init(id: "empujarizq", name: "Empujar izq.", cat: "Mover"), .init(id: "empujarder", name: "Empujar der.", cat: "Mover"), .init(id: "empujararriba", name: "Empujar arriba", cat: "Mover"), .init(id: "empujarabajo", name: "Empujar abajo", cat: "Mover"), .init(id: "cubrir", name: "Cubrir", cat: "Mover"), .init(id: "barrido", name: "Cortina", cat: "Mover"), .init(id: "diagonal", name: "Diagonal", cat: "Mover"),
+        .init(id: "circulo", name: "Iris abre", cat: "Mover"), .init(id: "cierre", name: "Iris cierra", cat: "Mover"),
+        .init(id: "glitch", name: "Glitch", cat: "Digital"), .init(id: "rgb", name: "RGB", cat: "Digital"), .init(id: "pixel", name: "Píxel", cat: "Digital"),
+        .init(id: "puertas", name: "Puertas", cat: "Extra"), .init(id: "cubo", name: "Cubo", cat: "Extra"), .init(id: "reloj", name: "Reloj", cat: "Extra"), .init(id: "persianas", name: "Persianas", cat: "Extra"), .init(id: "estirar", name: "Estirar", cat: "Extra"), .init(id: "ondas", name: "Ondas", cat: "Extra"), .init(id: "mosaico", name: "Mosaico", cat: "Extra"), .init(id: "caleido", name: "Caleidoscopio", cat: "Extra"),
     ]
-    static let transCats = ["Básicas", "Cámara", "Mover", "Luz", "Glitch", "Formas"]
+    static let transCats = ["Cine", "Cámara", "Mover", "Digital", "Extra"]
 
     /// Claves de los ajustes: nombre, icono y si va de −1 a 1 (o de 0 a 1)
     static let adjust: [(id: String, name: String, icon: String, bi: Bool)] = [
@@ -64,7 +107,7 @@ enum Catalog {
 
     static let masks: [(String, String, String, Double)] = [
         ("linea", "Línea", "line.diagonal", 0), ("espejo", "Espejo", "equal", 1), ("circulo", "Círculo", "circle", 2),
-        ("rect", "Rectángulo", "rectangle", 3), ("corazon", "Corazón", "heart", 4), ("estrella", "Estrella", "star", 5)]
+        ("rect", "Rectángulo", "rectangle", 3)]
 
     // MARK: Filtros (receta → tabla 3D). Fáciles de portar: solo números.
     struct Recipe {
@@ -74,7 +117,7 @@ enum Catalog {
         var skin = 0.0, green = 0.0, blue = 0.0           // calidez de naranjas, verdes hacia oliva, azules hacia petróleo
     }
     struct FilterDef: Identifiable { let id: String; let name: String; let cat: String; let r: Recipe }
-    static let filterCats = ["Natural", "Película", "Cine", "Vibrante", "Suave", "B y N"]
+    static let filterCats = ["Película", "Cine", "B y N", "Natural", "Suave", "Extra"]
     static let filters: [FilterDef] = [
         .init(id: "limpio", name: "Limpio", cat: "Natural", r: .init(con: 0.08, sat: 1.08, exp: 0.06, soft: 0.2)),
         .init(id: "sol", name: "Sol", cat: "Natural", r: .init(con: 0.06, sat: 1.05, temp: 0.12, exp: 0.05, hi: (0.03, 0.015, -0.02), skin: 0.2)),
@@ -94,11 +137,10 @@ enum Catalog {
         .init(id: "matriz", name: "Código", cat: "Cine", r: .init(con: 0.14, sat: 0.75, tint: -0.16, sh: (-0.03, 0.04, 0), hi: (-0.01, 0.03, -0.02))),
         .init(id: "drama", name: "Drama", cat: "Cine", r: .init(con: 0.28, sat: 0.72, sh: (-0.01, 0, 0.02))),
         .init(id: "blockbuster", name: "Taquilla", cat: "Cine", r: .init(con: 0.2, sat: 1.12, sh: (-0.06, 0, 0.07), hi: (0.07, 0.02, -0.06), skin: 0.4, blue: 0.5)),
-        .init(id: "vivo", name: "Vivo", cat: "Vibrante", r: .init(con: 0.14, sat: 1.3, exp: 0.03)),
-        .init(id: "tropico", name: "Trópico", cat: "Vibrante", r: .init(con: 0.1, sat: 1.25, temp: 0.08, exp: 0.05, hi: (0.03, 0.01, 0), blue: 0.5)),
-        .init(id: "chicle", name: "Chicle", cat: "Vibrante", r: .init(con: 0.04, sat: 1.15, tint: 0.14, fade: 0.04, exp: 0.05, sh: (0.04, -0.01, 0.06))),
-        .init(id: "neon", name: "Neón", cat: "Vibrante", r: .init(con: 0.2, sat: 1.35, temp: -0.05, tint: 0.1, sh: (0.02, -0.02, 0.08), hi: (0.03, -0.01, 0.03))),
-        .init(id: "atardecer", name: "Atardecer", cat: "Vibrante", r: .init(con: 0.1, sat: 1.18, temp: 0.16, tint: 0.06, sh: (0.05, 0, 0.04), hi: (0.06, 0.01, -0.05))),
+        .init(id: "vivo", name: "Vivo", cat: "Extra", r: .init(con: 0.14, sat: 1.3, exp: 0.03)),
+        .init(id: "tropico", name: "Trópico", cat: "Extra", r: .init(con: 0.1, sat: 1.25, temp: 0.08, exp: 0.05, hi: (0.03, 0.01, 0), blue: 0.5)),
+        .init(id: "neon", name: "Neón", cat: "Extra", r: .init(con: 0.2, sat: 1.35, temp: -0.05, tint: 0.1, sh: (0.02, -0.02, 0.08), hi: (0.03, -0.01, 0.03))),
+        .init(id: "atardecer", name: "Atardecer", cat: "Extra", r: .init(con: 0.1, sat: 1.18, temp: 0.16, tint: 0.06, sh: (0.05, 0, 0.04), hi: (0.06, 0.01, -0.05))),
         .init(id: "nube", name: "Nube", cat: "Suave", r: .init(con: -0.14, sat: 0.86, fade: 0.1, exp: 0.12, soft: 0.6)),
         .init(id: "melocoton", name: "Melocotón", cat: "Suave", r: .init(con: -0.08, sat: 0.95, temp: 0.08, tint: 0.05, fade: 0.08, exp: 0.09, hi: (0.04, 0.01, 0), soft: 0.5, skin: 0.3)),
         .init(id: "lavanda", name: "Lavanda", cat: "Suave", r: .init(con: -0.06, sat: 0.88, temp: -0.05, tint: 0.09, fade: 0.1, exp: 0.07, sh: (0.02, 0, 0.05), soft: 0.4)),
@@ -116,11 +158,12 @@ enum Catalog {
         ("eco", "Eco", "dot.radiowaves.right"), ("catedral", "Catedral", "building.columns"), ("sala", "Sala", "house"), ("telefono", "Teléfono", "phone"), ("megafono", "Megáfono", "megaphone"), ("agua", "Bajo el agua", "drop")]
 
     static let sfx: [(String, String, String)] = [
+        ("proyector", "Proyector", "Analógico"), ("arranque", "Proyector arranca", "Analógico"), ("obturador", "Obturador réflex", "Analógico"), ("carrete", "Pasar carrete", "Analógico"), ("cintadentro", "Meter la cinta", "Analógico"), ("rebobinar", "Rebobinar", "Analógico"), ("soplido", "Soplido de cinta", "Analógico"), ("vinilo", "Vinilo", "Analógico"), ("estatica", "Tele sin señal", "Analógico"),
         ("whoosh", "Whoosh", "Movimiento"), ("whoosh2", "Whoosh largo", "Movimiento"), ("swish", "Swish", "Movimiento"), ("subida", "Subida", "Movimiento"), ("bajada", "Bajada", "Movimiento"),
-        ("pop", "Pop", "Interfaz"), ("clic", "Clic", "Interfaz"), ("tecla", "Tecla", "Interfaz"), ("aviso", "Aviso", "Interfaz"), ("moneda", "Moneda", "Interfaz"), ("error", "Error", "Interfaz"), ("camara", "Cámara", "Interfaz"),
-        ("impacto", "Impacto", "Impactos"), ("boom", "Boom", "Impactos"), ("golpe", "Golpe", "Impactos"), ("palmada", "Palmada", "Impactos"), ("platillo", "Platillo", "Impactos"),
-        ("campana", "Campana", "Tonos"), ("brillo", "Brillo", "Tonos"), ("laser", "Láser", "Tonos"), ("bip", "Bip de censura", "Tonos"), ("sirena", "Sirena", "Tonos"),
-        ("rebobinar", "Rebobinar", "Tonos"), ("glitch", "Glitch", "Tonos"), ("latido", "Latido", "Tonos"), ("vinilo", "Vinilo", "Ambiente"), ("lluvia", "Lluvia", "Ambiente"), ("viento", "Viento", "Ambiente")]
+        ("impacto", "Impacto", "Impactos"), ("boom", "Boom", "Impactos"), ("golpe", "Golpe", "Impactos"), ("palmada", "Palmada", "Impactos"), ("platillo", "Platillo", "Impactos"), ("latido", "Latido", "Impactos"),
+        ("clic", "Clic", "Detalles"), ("tecla", "Tecla", "Detalles"), ("pop", "Pop", "Detalles"), ("aviso", "Aviso", "Detalles"), ("campana", "Campana", "Detalles"), ("bip", "Bip de censura", "Detalles"), ("glitch", "Glitch", "Detalles"),
+        ("lluvia", "Lluvia", "Ambiente"), ("viento", "Viento", "Ambiente")]
+    static let sfxCats = ["Analógico", "Movimiento", "Impactos", "Detalles", "Ambiente"]
 
     static let fonts: [(String, String, String)] = [
         ("AvenirNext-Bold", "Avenir", "Simple"), ("HelveticaNeue-Bold", "Helvética", "Simple"), ("Futura-Bold", "Futura", "Simple"), ("GillSans-SemiBold", "Gill Sans", "Simple"), ("AvenirNext-Medium", "Avenir fina", "Simple"), ("HelveticaNeue-Thin", "Delgada", "Simple"),
@@ -136,32 +179,33 @@ enum Catalog {
         var o: [(String, TextStyle)] = []
         func add(_ n: String, _ f: (inout TextStyle) -> Void) { var s = TextStyle(); f(&s); o.append((n, s)) }
         add("Simple") { _ in }
-        add("Contorno") { $0.font = "AvenirNext-Heavy"; $0.strokeW = 0.5 }
-        add("Etiqueta") { $0.bg = .white; $0.color = .black; $0.bgPerLine = true }
-        add("Etiqueta negra") { $0.bg = RGBA(0, 0, 0, 0.75); $0.bgPerLine = true }
-        add("Amarillo") { $0.font = "HelveticaNeue-CondensedBlack"; $0.color = RGBA(hex: 0xFFD60A); $0.strokeW = 0.6; $0.upper = true; $0.size = 0.1 }
-        add("Neón rosa") { $0.font = "AvenirNext-Medium"; $0.glow = 0.9; $0.shadowColor = RGBA(hex: 0xFF2D78) }
-        add("Neón azul") { $0.font = "AvenirNext-Medium"; $0.glow = 0.9; $0.shadowColor = RGBA(hex: 0x18A0FF) }
         add("Cine") { $0.font = "Didot-Bold"; $0.spacing = 0.18; $0.upper = true; $0.size = 0.055 }
-        add("Retro") { $0.font = "Cochin-BoldItalic"; $0.color = RGBA(hex: 0xFFB23F); $0.strokeW = 0.5; $0.strokeColor = RGBA(hex: 0x7A1E12); $0.size = 0.11 }
-        add("Sombra dura") { $0.font = "Futura-CondensedExtraBold"; $0.shadow = 1; $0.upper = true; $0.size = 0.1 }
+        add("Título ancho") { $0.font = "HelveticaNeue-Thin"; $0.spacing = 0.42; $0.upper = true; $0.size = 0.05 }
+        add("Futura") { $0.font = "Futura-Bold"; $0.upper = true; $0.spacing = 0.04; $0.color = RGBA(hex: 0xE8D9B5) }
+        add("Años 70") { $0.font = "Cochin-BoldItalic"; $0.color = RGBA(hex: 0xF0B24A); $0.shadow = 0.6; $0.size = 0.11 }
+        add("Fecha de cámara") { $0.font = "CourierNewPS-BoldMT"; $0.color = RGBA(hex: 0xFF7A1F); $0.shadowColor = RGBA(hex: 0xFF3A00); $0.glow = 0.35; $0.size = 0.05; $0.spacing = 0.06 }
+        add("Videocámara") { $0.font = "Menlo-Bold"; $0.upper = true; $0.shadow = 1; $0.size = 0.05; $0.align = 0 }
+        add("Etiqueta") { $0.bg = RGBA(hex: 0xF1ECE0); $0.color = RGBA(hex: 0x1A1816); $0.bgPerLine = true; $0.bgRound = 0.12 }
+        add("Etiqueta negra") { $0.bg = RGBA(0, 0, 0, 0.75); $0.bgPerLine = true; $0.bgRound = 0.12 }
+        add("Contorno") { $0.font = "AvenirNext-Heavy"; $0.strokeW = 0.5 }
+        add("Titular") { $0.font = "HelveticaNeue-CondensedBlack"; $0.upper = true; $0.size = 0.11; $0.lineGap = 0.86 }
+        add("Máquina") { $0.font = "AmericanTypewriter-Bold"; $0.bg = RGBA(hex: 0xEFE3CB); $0.color = RGBA(hex: 0x2B2118); $0.bgRound = 0; $0.size = 0.055 }
         add("A mano") { $0.font = "BradleyHandITCTT-Bold"; $0.size = 0.09 }
-        add("Máquina") { $0.font = "AmericanTypewriter-Bold"; $0.bg = RGBA(hex: 0xF5E6CC); $0.color = RGBA(hex: 0x2B2118); $0.bgRound = 0; $0.size = 0.055 }
         return o
     }
     static func captionPresets() -> [(String, TextStyle)] {
         var o: [(String, TextStyle)] = []
         func add(_ n: String, _ f: (inout TextStyle) -> Void) { var s = TextStyle(); s.size = 0.062; f(&s); o.append((n, s)) }
         add("Clásico") { $0.shadow = 0.5 }
-        add("Caja rosa") { $0.font = "Georgia-Bold"; $0.shadow = 0.4; $0.hl = "caja"; $0.hlColor = RGBA(hex: 0xFF1F6B) }
-        add("Karaoke") { $0.font = "AvenirNext-Heavy"; $0.strokeW = 0.5; $0.hl = "color"; $0.hlText = RGBA(hex: 0xFFD60A) }
-        add("Salto") { $0.font = "Futura-CondensedExtraBold"; $0.upper = true; $0.strokeW = 0.6; $0.size = 0.08; $0.hl = "salto"; $0.hlText = RGBA(hex: 0xB8FF3C) }
-        add("Una a una") { $0.font = "HelveticaNeue-CondensedBlack"; $0.upper = true; $0.strokeW = 0.6; $0.size = 0.13; $0.hl = "una" }
+        add("Cine") { $0.font = "HelveticaNeue-Bold"; $0.color = RGBA(hex: 0xF4DE7A); $0.strokeW = 0.25; $0.size = 0.05 }
         add("Revelar") { $0.font = "AvenirNext-Bold"; $0.shadow = 0.5; $0.hl = "revelar" }
-        add("Banda negra") { $0.bg = RGBA(0, 0, 0, 0.7); $0.bgPerLine = true; $0.size = 0.052; $0.font = "HelveticaNeue-Bold" }
-        add("Banda blanca") { $0.bg = .white; $0.color = .black; $0.bgPerLine = true; $0.size = 0.052; $0.hl = "color"; $0.hlText = RGBA(hex: 0x6E3BFF) }
-        add("Neón") { $0.font = "AvenirNext-Medium"; $0.glow = 0.9; $0.shadowColor = RGBA(hex: 0x6E3BFF); $0.hl = "color"; $0.hlText = RGBA(hex: 0x00E0D0) }
-        add("Elegante") { $0.font = "Didot-Bold"; $0.spacing = 0.06; $0.size = 0.05; $0.shadow = 0.4; $0.hl = "revelar" }
+        add("Elegante") { $0.font = "Didot-Bold"; $0.spacing = 0.06; $0.size = 0.052; $0.shadow = 0.5; $0.hl = "revelar" }
+        add("Caja") { $0.font = "Georgia-Bold"; $0.shadow = 0.4; $0.hl = "caja"; $0.hlColor = RGBA(hex: 0xC2391F) }
+        add("Karaoke") { $0.font = "AvenirNext-Heavy"; $0.strokeW = 0.5; $0.hl = "color"; $0.hlText = RGBA(hex: 0xFFD60A) }
+        add("Una a una") { $0.font = "HelveticaNeue-CondensedBlack"; $0.upper = true; $0.strokeW = 0.4; $0.size = 0.13; $0.hl = "una" }
+        add("Titular") { $0.font = "Futura-CondensedExtraBold"; $0.upper = true; $0.strokeW = 0.5; $0.size = 0.08; $0.hl = "salto"; $0.hlText = RGBA(hex: 0xFFD60A) }
+        add("Banda negra") { $0.bg = RGBA(0, 0, 0, 0.7); $0.bgPerLine = true; $0.bgRound = 0.12; $0.size = 0.052; $0.font = "HelveticaNeue-Bold" }
+        add("Videocámara") { $0.font = "Menlo-Bold"; $0.upper = true; $0.shadow = 1; $0.size = 0.045 }
         return o
     }
 }

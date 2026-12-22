@@ -18,6 +18,7 @@ jobs:
           xcodebuild -project App/Zorzal.xcodeproj -scheme Zorzal -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO ARCHS=arm64 build > registro.log 2>&1 || (grep -E "error:" registro.log | sort -u | head -80; tail -5 registro.log; exit 1)
       - name: Probar
+        timeout-minutes: 22
         run: bash tools/prueba.sh
       - name: Dejar los resultados en la rama «capturas»
         if: always()

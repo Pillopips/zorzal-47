@@ -6,7 +6,7 @@ extension Panel {
     var title: String {
         switch self {
         case .volume: return "Volumen"; case .speed: return "Velocidad"; case .adjust, .layerAdjust: return "Ajustes"; case .filters, .layerFilters: return "Filtros"
-        case .effects, .layerEffects: return "Efectos"; case .anim: return "Animación"; case .cutout: return "Quitar fondo"; case .chroma: return "Croma"; case .mask: return "Máscara"
+        case .effects, .layerEffects: return "Efectos"; case .film, .layerFilm: return "Película y cinta"; case .anim: return "Animación"; case .cutout: return "Quitar fondo"; case .chroma: return "Croma"; case .mask: return "Máscara"
         case .blend: return "Fusión"; case .opacity: return "Opacidad"; case .transition: return "Transición"; case .textEdit: return "Texto"; case .captions: return "Subtítulos automáticos"
         case .captionStyle: return "Subtítulos"; case .voice: return "Grabar voz"; case .voiceFX: return "Efecto de voz"; case .audio: return "Audio"; case .sfx: return "Efectos de sonido"
         case .stickers: return "Stickers"; case .canvas: return "Formato y fondo"; case .beats: return "Ritmo"; case .kfEase: return "Curva del movimiento"; case .slip: return "Deslizar contenido"; case .tts: return "Leer en voz alta"
@@ -15,7 +15,7 @@ extension Panel {
     var height: CGFloat {
         switch self {
         case .volume: return 196; case .opacity, .slip: return 112; case .kfEase, .beats: return 130; case .adjust, .layerAdjust: return 214; case .filters, .layerFilters: return 262
-        case .effects, .layerEffects, .transition: return 366; case .speed: return 330; case .textEdit, .captionStyle: return 330; case .anim, .cutout, .chroma, .mask: return 270; case .captions: return 290
+        case .effects, .layerEffects, .film, .layerFilm, .transition: return 366; case .speed: return 330; case .textEdit, .captionStyle: return 330; case .anim, .cutout, .chroma, .mask: return 270; case .captions: return 290
         case .sfx, .stickers, .tts: return 330; default: return 230
         }
     }
@@ -134,6 +134,7 @@ struct PanelView: View {
         .onAppear { baker.setup(m) }
         .onChange(of: m.p) { _, _ in if allOn { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { allOn = false } } }
     }
+    static func analog(_ f: FXUse) -> Bool { Catalog.fxDef(f.id).map { Catalog.filmCats.contains($0.cat) } ?? false }
     /// «Aplicar a todos los clips» donde tiene sentido
     var applyAll: (() -> Void)? {
         guard let c = m.clip, m.p.main.count > 1, case .overlay? = m.sel else {
@@ -142,7 +143,7 @@ struct PanelView: View {
             switch panel {
             case .adjust: return all { $0.adjust = c.adjust }
             case .filters: return all { $0.filter = c.filter }
-            case .effects: return all { $0.fx = c.fx }
+            case .effects, .film: return all { $0.fx = c.fx }
             case .transition: return { m.edit { q in for i in q.main.indices.dropLast() { q.main[i].trans = c.trans } } }
             case .volume: return all { if $0.kfs.isEmpty { $0.volume = c.volume } }
             case .anim: return all { $0.animIn = c.animIn; $0.animOut = c.animOut; $0.animLoop = c.animLoop }
@@ -160,9 +161,17 @@ struct PanelView: View {
         case .filters: FilterPanel(baker: baker, on: m.clip?.filter) { f, k in m.editClip(k) { $0.filter = f } }
         case .layerFilters: FilterPanel(baker: baker, on: m.layerFX?.filter) { f, k in
             if m.layerFX != nil { if let f { m.editLayer(k) { $0.filter = f } } else { m.delete() } } else if let f { m.addLayer(LayerFX(kind: "filtro", filter: f)) } }
-        case .effects: EffectPanel(baker: baker, on: m.clip?.fx ?? [], multi: true) { f, k in m.editClip(k) { $0.fx = f } }
-        case .layerEffects: EffectPanel(baker: baker, on: m.layerFX?.fx.map { [$0] } ?? [], multi: false) { f, k in
-            if m.layerFX != nil { if let x = f.last { m.editLayer(k) { $0.fx = x } } else { m.delete() } } else if let x = f.last { m.addLayer(LayerFX(kind: "efecto", fx: x)) } }
+        case .effects, .film:
+            EffectPanel(baker: baker, film: panel == .film, on: (m.clip?.fx ?? []).filter { Self.analog($0) == (panel == .film) }) { f, k in
+                m.editClip(k) { c in
+                    let other = c.fx.filter { Self.analog($0) != (panel == .film) }
+                    c.fx = panel == .film ? other + f : f + other      // la película va siempre al final: se «filma» lo que ya hay
+                }
+            }.id(panel)
+        case .layerEffects, .layerFilm:
+            EffectPanel(baker: baker, film: panel == .layerFilm, on: m.layerFX?.fx.map { [$0] } ?? []) { f, k in
+                if m.layerFX != nil { if let x = f.last { m.editLayer(k) { $0.fx = x } } else { m.delete() } } else if let x = f.last { m.addLayer(LayerFX(kind: "efecto", fx: x)) }
+            }.id(panel)
         case .transition: TransitionPanel(m: m, baker: baker)
         case .anim: AnimPanel(m: m)
         case .cutout: CutoutPanel(m: m)
@@ -345,35 +354,72 @@ struct FilterPanel: View {
     func scan() { luts = ((try? FileManager.default.contentsOfDirectory(atPath: Renderer.lutDir.path)) ?? []).filter { $0.lowercased().hasSuffix(".cube") }.sorted().map { "lut:" + $0 } }
 }
 
+/// Uno a la vez por familia. «Controles» abre los ajustes finos del elegido.
 struct EffectPanel: View {
     @ObservedObject var baker: Baker
-    let on: [FXUse]; let multi: Bool; let set: ([FXUse], String?) -> Void
+    let film: Bool
+    let on: [FXUse]; let set: ([FXUse], String?) -> Void
     @State private var cat = ""
-    init(baker: Baker, on: [FXUse], multi: Bool, set: @escaping ([FXUse], String?) -> Void) { self.baker = baker; self.on = on; self.multi = multi; self.set = set }
+    @State private var fine = false
+    init(baker: Baker, film: Bool, on: [FXUse], set: @escaping ([FXUse], String?) -> Void) { self.baker = baker; self.film = film; self.on = on; self.set = set }
     var body: some View {
-        Chips(items: ([""] + Catalog.fxCats).map { ($0, $0.isEmpty ? "Todos" : $0) }, on: cat) { cat = $0 }
-        ScrollView { LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 12) {
-            Thumb(image: nil, name: "Ninguno", on: on.isEmpty) { set([], nil) }
-            ForEach(Catalog.fx.filter { cat.isEmpty || $0.cat == cat }) { f in
-                Thumb(image: baker.img[f.id], name: f.name, on: on.contains { $0.id == f.id }) {
-                    if let i = on.firstIndex(where: { $0.id == f.id }) { var o = on; o.remove(at: i); if multi { set(o, nil) } } else { set(multi ? Array((on + [FXUse(id: f.id)]).suffix(3)) : [FXUse(id: f.id)], nil) }
-                }.onAppear { baker.ask(f.id) { Renderer.shared.effect($0, FXUse(id: f.id, k: 0.75), ["destello": 0.04, "golpe": 0.03, "latido": 0.25, "parpadeo": 0.1][f.id] ?? 0.37) } }
+        let cats = film ? Catalog.filmCats : Catalog.fxCats, now = cat.isEmpty ? (on.last.flatMap { Catalog.fxDef($0.id)?.cat }.flatMap { cats.contains($0) ? $0 : nil } ?? cats[0]) : cat
+        let def = on.last.flatMap { Catalog.fxDef($0.id) }, params = def.map { Catalog.params($0) } ?? []
+        if fine, let f = on.last, let d = def { controls(f, d, params) } else {
+            Chips(items: cats.map { ($0, $0) }, on: now) { cat = $0 }
+            ScrollView { LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 12) {
+                Thumb(image: nil, name: "Ninguno", on: on.isEmpty) { set([], nil) }
+                ForEach(Catalog.fx.filter { $0.cat == now }) { f in
+                    let sel = on.contains { $0.id == f.id }
+                    Thumb(image: baker.img[f.id], name: f.name, on: sel) {
+                        if sel { if !Catalog.params(f).isEmpty { fine = true } } else { set([FXUse(id: f.id, k: f.kind == .simple ? 0.6 : 1)], nil) }
+                    }.onAppear { baker.ask(f.id) { Renderer.shared.effect($0, FXUse(id: f.id, k: f.kind == .simple ? 0.75 : 1), ["destello": 0.04, "golpe": 0.03, "latido": 0.25, "parpadeo": 0.1][f.id] ?? 0.37) } }
+                }
+            }.padding(.horizontal, 16).padding(.bottom, 10) }
+            if let f = on.last {
+                HStack(spacing: 0) {
+                    Row(name: def?.kind == .simple ? (def?.name ?? "") : "Intensidad", value: f.k) { var x = f; x.k = $0; set([x], "fxk") }
+                    if !params.isEmpty { Button { fine = true } label: { Label("Controles", systemImage: "slider.horizontal.3").font(.system(size: 12, weight: .bold)).foregroundStyle(.black).padding(.horizontal, 11).frame(height: 32).background(.white, in: Capsule()) }.padding(.trailing, 14) }
+                }
+                if def?.kind == .simple { Row(name: "Velocidad", value: f.speed, range: 0.2...3, show: { String(format: "%.1f×", $0) }, reset: 1) { var x = f; x.speed = $0; set([x], "fxv") } }
             }
-        }.padding(.horizontal, 16).padding(.bottom, 10) }
-        if let f = on.last {
-            Row(name: Catalog.fxDef(f.id)?.name ?? "Fuerza", value: f.k) { var o = on; o[o.count - 1].k = $0; set(o, "fxk") }
-            Row(name: "Velocidad", value: f.speed, range: 0.2...3, show: { String(format: "%.1f×", $0) }, reset: 1) { var o = on; o[o.count - 1].speed = $0; set(o, "fxv") }
         }
     }
+    func controls(_ f: FXUse, _ d: FXDef, _ ps: [FXParam]) -> some View {
+        func val(_ k: String) -> Double { f.p?[k] ?? d.v[k] ?? 0 }
+        func put(_ k: String, _ v: Double) { var x = f; var p = x.p ?? [:]; p[k] = v; x.p = p; set([x], "fp" + k) }
+        var groups: [String] = []; for p in ps where !groups.contains(p.group) { groups.append(p.group) }
+        return VStack(spacing: 4) {
+            HStack {
+                Button { fine = false } label: { Label("Volver", systemImage: "chevron.left").font(.system(size: 13, weight: .semibold)) }
+                Spacer(); Text(d.name).font(.system(size: 13, weight: .bold)); Spacer()
+                Button("Restaurar") { var x = f; x.p = nil; x.k = 1; set([x], nil) }.font(.system(size: 13, weight: .semibold)).foregroundStyle(f.p == nil ? .gray : Color.acc)
+            }.padding(.horizontal, 16).frame(height: 30)
+            ScrollView { VStack(spacing: 2) {
+                Row(name: "Intensidad", value: f.k) { var x = f; x.k = $0; set([x], "fxk") }
+                if d.kind == .film {
+                    head("Tipo de película"); Chips(items: Catalog.stocks, on: val("tono")) { put("tono", $0) }
+                    head("Marco"); Chips(items: Catalog.gates, on: val("marco")) { put("marco", $0) }
+                }
+                ForEach(groups, id: \.self) { g in
+                    head(g)
+                    ForEach(ps.filter { $0.group == g }, id: \.id) { p in
+                        Row(name: p.name, value: val(p.id), range: p.lo...p.hi, show: { p.id == "fps" ? "\(Int($0)) fps" : p.id == "tam" ? String(format: "%.1f", $0) : "\(Int(($0 * 100).rounded()))" }, reset: d.v[p.id] ?? 0) { put(p.id, $0) }
+                    }
+                }
+            }.padding(.bottom, 16) }
+        }
+    }
+    func head(_ s: String) -> some View { Text(s).font(.system(size: 11, weight: .bold)).foregroundStyle(.gray).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.top, 10) }
 }
 
 struct TransitionPanel: View {
     @ObservedObject var m: EditorModel
     @ObservedObject var baker: Baker
-    @State private var cat = ""
+    @State private var cat = "Cine"
     var body: some View {
         let t = m.clip?.trans
-        Chips(items: ([""] + Catalog.transCats).map { ($0, $0.isEmpty ? "Todas" : $0) }, on: cat) { cat = $0 }
+        Chips(items: Catalog.transCats.map { ($0, $0) }, on: cat) { cat = $0 }
         ScrollView { LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 12) {
             Thumb(image: nil, name: "Ninguno", on: t == nil) { m.editClip { $0.trans = nil } }
             ForEach(Catalog.trans.filter { cat.isEmpty || $0.cat == cat }) { f in
@@ -429,7 +475,7 @@ struct CutoutPanel: View {
             BigButton(icon: "arrow.uturn.backward", name: "Quitar") { m.removeCutout() }.opacity(k != nil || photoCut ? 1 : 0.35)
         }.padding(.horizontal, 14)
         if let k {
-            Chips(items: [("no", "Sin borde"), ("liso", "Pegatina"), ("doble", "Línea"), ("neon", "Neón"), ("sombra", "Sombra")], on: k.stroke) { s in m.editClip { $0.cut?.stroke = s } }
+            Chips(items: [("no", "Sin borde"), ("liso", "Pegatina"), ("doble", "Línea"), ("sombra", "Sombra"), ("neon", "Halo")], on: k.stroke) { s in m.editClip { $0.cut?.stroke = s } }
             if k.stroke != "no" {
                 Row(name: "Grosor", value: k.strokeW) { v in m.editClip("sw") { $0.cut?.strokeW = v } }
                 if k.stroke != "sombra" { Swatches(on: k.strokeColor) { c in m.editClip("sc") { $0.cut?.strokeColor = c } } }
@@ -461,7 +507,7 @@ struct MaskPanel: View {
         let k = m.clip?.mask
         HStack(spacing: 6) {
             BigButton(icon: "nosign", name: "Ninguna", on: k == nil) { m.editClip { $0.mask = nil } }
-            ForEach(Catalog.masks, id: \.0) { x in BigButton(icon: x.2, name: x.1, on: k?.id == x.0) { m.editClip { var n = $0.mask ?? MaskUse(id: x.0); n.id = x.0; if x.0 == "circulo" || x.0 == "corazon" || x.0 == "estrella" { n.h = n.w * ($0.aspect) }; $0.mask = n } } }
+            ForEach(Catalog.masks, id: \.0) { x in BigButton(icon: x.2, name: x.1, on: k?.id == x.0) { m.editClip { var n = $0.mask ?? MaskUse(id: x.0); n.id = x.0; if x.0 == "circulo" { n.h = n.w * ($0.aspect) }; $0.mask = n } } }
         }.padding(.horizontal, 10)
         if let k {
             Row(name: "Difuminar", value: k.feather) { v in m.editClip("mf") { $0.mask?.feather = v } }
@@ -516,7 +562,7 @@ struct TextPanel: View {
             Toggle("Ajustar a cada línea", isOn: Binding(get: { s.bgPerLine }, set: { v in m.editStyle { $0.bgPerLine = v } })).font(.system(size: 13, weight: .medium)).tint(Color.acc).padding(.horizontal, 16)
         case "sombra":
             Row(name: "Sombra", value: s.shadow, reset: 0) { v in m.editStyle("ss") { $0.shadow = v } }
-            Row(name: "Neón", value: s.glow, reset: 0) { v in m.editStyle("sg") { $0.glow = v } }
+            Row(name: "Resplandor", value: s.glow, reset: 0) { v in m.editStyle("sg") { $0.glow = v } }
             Swatches(on: s.shadowColor) { c in m.editStyle("scol") { $0.shadowColor = c } }
         default:
             HStack(spacing: 8) { ForEach([(0, "text.alignleft"), (1, "text.aligncenter"), (2, "text.alignright")], id: \.0) { a in Button { m.editStyle { $0.align = a.0 } } label: { Image(systemName: a.1).foregroundStyle(s.align == a.0 ? .black : .white).frame(maxWidth: .infinity).frame(height: 36).background(s.align == a.0 ? Color.white : .chip, in: RoundedRectangle(cornerRadius: 9)) } } }.padding(.horizontal, 16)
@@ -624,10 +670,10 @@ struct AudioPanel: View {
 }
 struct SFXPanel: View {
     @ObservedObject var m: EditorModel
-    @State private var cat = "Movimiento"
+    @State private var cat = "Analógico"
     @State private var pl: AVAudioPlayer?
     var body: some View {
-        Chips(items: ["Movimiento", "Interfaz", "Impactos", "Tonos", "Ambiente"].map { ($0, $0) }, on: cat) { cat = $0 }
+        Chips(items: Catalog.sfxCats.map { ($0, $0) }, on: cat) { cat = $0 }
         ScrollView { LazyVStack(spacing: 6) { ForEach(Catalog.sfx.filter { $0.2 == cat }, id: \.0) { s in
             HStack(spacing: 12) {
                 Button { play(s.0) } label: { HStack(spacing: 12) { Image(systemName: "play.fill").font(.system(size: 13)).frame(width: 36, height: 36).background(Color(K.audio), in: RoundedRectangle(cornerRadius: 8)); Text(s.1).font(.system(size: 14, weight: .semibold)); Spacer() } }

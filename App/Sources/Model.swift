@@ -41,7 +41,8 @@ struct Keyframe: Codable, Hashable {
 
 struct SpeedPoint: Codable, Hashable { var x: Double; var v: Double }
 struct FilterUse: Codable, Hashable { var id: String; var k = 1.0 }
-struct FXUse: Codable, Hashable { var id: String; var k = 0.6; var speed = 1.0 }
+/// `p`: controles finos tocados por el usuario; los que no están usan el valor del preajuste
+struct FXUse: Codable, Hashable { var id: String; var k = 0.6; var speed = 1.0; var p: [String: Double]? = nil }
 struct AnimUse: Codable, Hashable { var id: String; var dur = 0.5 }
 struct TransUse: Codable, Hashable { var id: String; var dur = 0.5 }
 struct CropRect: Codable, Hashable { var x = 0.0, y = 0.0, w = 1.0, h = 1.0 }

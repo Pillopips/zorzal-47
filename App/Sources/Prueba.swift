@@ -35,6 +35,15 @@ enum Prueba {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { if let q = env["PANEL"], let p = Panel(rawValue: q) { m.panel = p }; if env["PLAY"] != nil { m.player.play() } }
         }
     }
+    /// Si algo se queda colgado, se anota y se sigue
+    static func limit<X>(_ s: Double, _ f: @escaping () async throws -> X) async throws -> X {
+        try await withCheckedThrowingContinuation { c in
+            let l = NSLock(); var done = false
+            func end(_ r: Result<X, Error>) { l.lock(); defer { l.unlock() }; if !done { done = true; c.resume(with: r) } }
+            Task.detached { do { end(.success(try await f())) } catch { end(.failure(error)) } }
+            Task.detached { try? await Task.sleep(nanoseconds: UInt64(s * 1e9)); end(.failure(Fail("colgado más de \(Int(s)) s"))) }
+        }
+    }
     static func files() -> [URL] { ((try? FileManager.default.contentsOfDirectory(at: base, includingPropertiesForKeys: nil)) ?? []).sorted { $0.lastPathComponent < $1.lastPathComponent } }
     static func f(_ n: String) -> URL { base.appendingPathComponent(n) }
 
@@ -44,17 +53,17 @@ enum Prueba {
         do {
             func clip(_ n: String, _ s: Double, _ l: Double) async throws -> Clip { var c = Clip(media: try await Media.add(f(n), to: d)); c.srcStart = s; c.srcDur = c.media.kind == .photo ? l : min(l, c.media.duration - s); return c }
             var a = try await clip("v1.mp4", 0.5, 4), b = try await clip("v2.mp4", 0, 5), c = try await clip("v3.mov", 0, 4), e = try await clip("f1.jpg", 0, 2.5)
-            a.trans = TransUse(id: "acercar", dur: 0.6); a.fill = true; b.curve = SpeedMap.presets[1].2; b.curveName = "heroe"; b.fill = true; b.trans = TransUse(id: "fuga", dur: 0.6)
-            c.filter = FilterUse(id: "petroleo", k: 0.8); c.kfs = [Keyframe(t: 0, v: Xform()), Keyframe(t: 1.5, v: Xform(scale: 1.6, rot: 8))]; c.trans = TransUse(id: "glitch", dur: 0.4)
+            a.trans = TransUse(id: "proyector", dur: 0.6); a.fill = true; b.curve = SpeedMap.presets[1].2; b.curveName = "heroe"; b.fill = true; b.trans = TransUse(id: "bobina", dur: 0.7)
+            c.filter = FilterUse(id: "petroleo", k: 0.8); c.kfs = [Keyframe(t: 0, v: Xform()), Keyframe(t: 1.5, v: Xform(scale: 1.6, rot: 8))]; c.trans = TransUse(id: "cinta", dur: 0.5); b.fx = [FXUse(id: "f35t", k: 1)]
             e.fill = true; e.animLoop = AnimUse(id: "respirar", dur: 2)
             p.main = [a, b, c, e]
             var o = try await clip("f2.jpg", 0, 2.5); o.start = 0.8; o.xf = Xform(x: 0.2, y: -0.24, scale: 0.42, rot: 6); o.mask = MaskUse(id: "rect", w: 1, h: 1, feather: 0, round: 0.25); o.animIn = AnimUse(id: "pop", dur: 0.5); p.overlays = [o]
-            var x = TextItem(); x.text = "Un día en la costa"; x.start = 0.4; x.dur = 2.6; x.xf.y = -0.05; x.style = Catalog.textPresets()[4].1; x.animIn = AnimUse(id: "letras", dur: 0.7); p.texts = [x]
+            var x = TextItem(); x.text = "Un día en la costa"; x.start = 0.4; x.dur = 2.6; x.xf.y = -0.05; x.style = Catalog.textPresets()[10].1; x.animIn = AnimUse(id: "letras", dur: 0.7); p.texts = [x]
             let w = ["Hoy", "nos", "vamos", "a", "la", "playa", "con", "la", "cámara", "nueva.", "Y", "mira", "qué", "luz", "tan", "bonita", "hay."]
-            p.texts += Media.captions(w.enumerated().map { WordT(s: $1, t: 0.2 + Double($0) * 0.42, d: 0.36) }, maxChars: 20, style: Catalog.captionPresets()[1].1); for i in p.texts.indices.dropFirst() { p.texts[i].lane = 0 }; p.texts[0].lane = 1
+            p.texts += Media.captions(w.enumerated().map { WordT(s: $1, t: 0.2 + Double($0) * 0.42, d: 0.36) }, maxChars: 20, style: Catalog.captionPresets()[4].1); for i in p.texts.indices.dropFirst() { p.texts[i].lane = 0 }; p.texts[0].lane = 1
             let m = try await Media.info(f("musica.m4a")); try FileManager.default.copyItem(at: f("musica.m4a"), to: d.appendingPathComponent("musica.m4a"))
             var au = AudioItem(file: "musica.m4a", name: "Olas de verano"); au.fileDur = m.duration; au.srcDur = min(m.duration, p.mainDuration); au.volume = 0.8; au.fadeOut = 1; au.beats = await Media.beats(f("musica.m4a"), fine: false); p.audios = [au]
-            var l = LayerFX(); l.fx = FXUse(id: "pelicula", k: 0.6); l.start = 4; l.dur = 2.5; p.layers = [l]
+            var l = LayerFX(); l.fx = FXUse(id: "s8", k: 1); l.start = 4; l.dur = 2.5; p.layers = [l]
             Store.shared.save(p)
             if let i = await EditorModel.still(p, dir: d, at: 1.6, short: 360) { await MainActor.run { Store.shared.setCover(p, i) } }
             return p
@@ -83,10 +92,10 @@ enum Prueba {
 
     static func motor() async {
         let R = Renderer.shared
-        log("núcleos \(R.kernelCount) de \(Catalog.fx.count + Catalog.trans.count + 5)")
+        log("núcleos \(R.kernelCount) de \(Catalog.fx.filter { $0.kind == .simple }.count + Catalog.trans.count + 10)")
         let S = CGSize(width: 180, height: 320), a = small("f1.jpg", S), b = small("f2.jpg", S), full = CGSize(width: 540, height: 960), A = small("f2.jpg", full)
         func down(_ i: CIImage) -> CIImage { R.cg(i.cropped(to: CGRect(origin: .zero, size: full))).map { CIImage(cgImage: $0, options: [.colorSpace: NSNull()]).applyingFilter("CILanczosScaleTransform", parameters: ["inputScale": 1 / 3.0]) } ?? i }
-        sheet("efectos", Catalog.fx.map { ($0.name, down(R.effect(A, FXUse(id: $0.id, k: 0.75), 0.37))) }, 11, S)
+        sheet("efectos", Catalog.fx.map { ($0.name, down(R.effect(A, FXUse(id: $0.id, k: $0.kind == .simple ? 0.75 : 1), 0.37))) }, 11, S)
         sheet("transiciones", Catalog.trans.map { ($0.name, R.transitionPreview($0.id, a, b, 0.42)) }, 10, S)
         sheet("filtros", [("Original", b)] + Catalog.filters.map { ($0.name, R.filter(b, FilterUse(id: $0.id))) }, 9, S)
         sheet("ajustes", Catalog.adjust.flatMap { d in [-0.8, 0.8].map { v in ("\(d.name) \(v)", R.adjust(b, [d.id: d.bi ? v : abs(v)], 0)) } }, 10, S)
@@ -100,7 +109,7 @@ enum Prueba {
         // Capas: máscaras, croma y fusiones
         let dir = base, plan = RenderPlan(project: Project(), size: S, dir: dir, final: true)
         func lay(_ n: String, _ f: (inout Clip) -> Void) -> CIImage { var c = Clip(media: MediaRef(file: n, kind: .photo, width: 1080, height: 1920)); f(&c); let s = R.photo(base.appendingPathComponent(n)) ?? b; return R.layer(c, s, 0.4, plan, { _ in nil }).map { R.blend($0, over: a, c.blend, CGRect(origin: .zero, size: S)) } ?? a }
-        sheet("capas", Catalog.masks.map { m in (m.1, lay("f2.jpg") { $0.mask = MaskUse(id: m.0, w: 0.7, h: m.0 == "espejo" || m.0 == "rect" ? 0.4 : 0.4, rot: 10) }) } + Catalog.blends.map { m in (m.1, lay("f2.jpg") { $0.blend = m.0 }) }
+        sheet("capas", Catalog.masks.map { m in (m.1, lay("f2.jpg") { $0.mask = MaskUse(id: m.0, w: 0.7, h: 0.4, rot: 10) }) } + Catalog.blends.map { m in (m.1, lay("f2.jpg") { $0.blend = m.0 }) }
               + [("croma", lay("verde.jpg") { $0.chroma = ChromaUse(color: RGBA(0.1, 0.75, 0.2)) }), ("girada", lay("f2.jpg") { $0.xf = Xform(x: 0.2, y: -0.2, scale: 0.5, rot: 20) }), ("recorte", lay("f2.jpg") { $0.crop = CropRect(x: 0, y: 0, w: 0.5, h: 0.5) })], 12, S)
 
         // Montaje completo y exportación
@@ -109,14 +118,15 @@ enum Prueba {
         for (r, n) in [(1080, "export1080")] {
             let t = Date()
             do {
-                let u = try await Exporter().run(p, dir: d, res: r, fps: 30, quality: 0.6) { _ in }
+                log("· exportar"); let ex = Exporter(); var last = 0.0
+                let u = try await limit(240) { try await ex.run(p, dir: d, res: r, fps: 30, quality: 0.6) { k in if k > last + 0.1 { last = k; log(String(format: "  %.0f %% %.1f s", k * 100, Date().timeIntervalSince(t))) } } }
                 let i = try await Media.info(u); let sz = (try? FileManager.default.attributesOfItem(atPath: u.path)[.size] as? Int) ?? 0
                 log(String(format: "%@: %.0fx%.0f %.2f s audio=%@ %.1f MB en %.1f s", n, i.width, i.height, i.duration, "\(i.hasAudio)", Double(sz) / 1e6, Date().timeIntervalSince(t)))
                 try? FileManager.default.removeItem(at: out.appendingPathComponent(n + ".mp4")); try FileManager.default.moveItem(at: u, to: out.appendingPathComponent(n + ".mp4"))
             } catch { log("FALLO exportar: \(error)") }
         }
         // Herramientas
-        func test(_ n: String, _ f: () async throws -> String) async { let t = Date(); do { let r = try await f(); log(String(format: "%@: %@ (%.1f s)", n, r, Date().timeIntervalSince(t))) } catch { log("FALLO \(n): \(error.localizedDescription) \(error)") } }
+        func test(_ n: String, _ f: @escaping () async throws -> String) async { let t = Date(); log("· \(n)"); do { let r = try await limit(90, f); log(String(format: "%@: %@ (%.1f s)", n, r, Date().timeIntervalSince(t))) } catch { log("FALLO \(n): \(error.localizedDescription) \(error)") } }
         await test("invertir") { let m = try await Media.reverse(p.main[0], dir: d) { _ in }; try? FileManager.default.copyItem(at: d.appendingPathComponent(m.file), to: out.appendingPathComponent("invertido.mov")); return String(format: "%.2f s de %.2f", m.duration, p.main[0].srcDur) }
         for mode in ["persona", "objeto"] { await test("silueta " + mode) { let r = try await Media.matte(p.main[2], dir: d, mode: mode) { _ in }; try? FileManager.default.copyItem(at: d.appendingPathComponent(r.0), to: out.appendingPathComponent("silueta-\(mode).mov")); return r.0 } }
         await test("recorte foto") { let m = try Media.cutPhoto(f("f2.jpg"), dir: d, mode: "objeto"); return m.file }

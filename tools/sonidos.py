@@ -60,8 +60,35 @@ x=noise(5.); x=(x-lp(x,700))*.25
 for _ in range(900): i=int(rng.integers(0,len(x)-900)); n=np.arange(800)/R; x[i:i+800]+=np.sin(2*np.pi*rng.uniform(1500,6000)*n)*np.exp(-n*260)*rng.uniform(.02,.25)
 S['lluvia']=x*np.minimum(1,np.minimum(t(5.)*4,(5-t(5.))*4))
 T=t(5.); S['viento']=bp(noise(5.),420+260*np.sin(2*np.pi*.23*T)+120*np.sin(2*np.pi*.61*T),3.5)*(.6+.4*np.sin(2*np.pi*.31*T+1))*np.minimum(1,np.minimum(T*2,(5-T)*2))
+# ---- Analógico
+def clicks(d,rate,k,fc,g,jit=.002):
+    x=np.zeros(int(R*d)+R//4)
+    for i in range(int(d*rate)):
+        n=noise(.05)*np.exp(-t(.05)*k)*g*rng.uniform(.75,1.1); o=int((i/rate+rng.uniform(0,jit))*R); x[o:o+len(n)]+=n
+    return bp(x,fc,1.1)[:int(R*d)]
+def motor(d,f): T=t(d); return sum(np.sin(2*np.pi*f*h*T+rng.uniform(0,6))*a for h,a in ((1,.5),(2,.35),(3,.2),(5,.12)))
+def proy(d,rate=18): return clicks(d,rate,95,1900,1.)+clicks(d,rate,60,700,.8)*.8+clicks(d,rate*2,160,3600,.35)+motor(d,97)*.05+lp(noise(d),1400)*.10
+x=proy(6.); f=int(.03*R); x[:f]*=np.linspace(0,1,f); x[-f:]*=np.linspace(1,0,f); S['proyector']=x
+d=2.2; x=np.zeros(int(R*d)); pos=.25
+n=noise(.06)*np.exp(-t(.06)*90); x[:len(n)]+=bp(n,900,1)*2
+while pos<d-.1:
+    r=2+16*min(1,(pos-.2)/1.4)**.8; n=bp(noise(.05)*np.exp(-t(.05)*90),1500,1.1)*1.3; o=int(pos*R); x[o:o+len(n)]+=n; pos+=1/r
+S['arranque']=x+(motor(d,60)*0+sweep(25+75*np.minimum(1,t(d)/1.5)))*.07*np.minimum(1,t(d)*2)+lp(noise(d),1200)*.09*np.minimum(1,t(d))
+x=np.zeros(int(R*.34))
+for o,k,fc,g in ((0,120,1100,1.),(.012,60,420,.9),(.085,150,2300,.9),(.10,70,500,.8),(.19,45,1500,.25)):
+    n=bp(noise(.13)*np.exp(-t(.13)*k),fc,1.2)*g; i=int(o*R); x[i:i+len(n)]+=n
+S['obturador']=x
+x=np.zeros(int(R*1.25))
+for i in range(17): o=int((.05+i*.045+rng.uniform(0,.006))*R); n=bp(noise(.03)*np.exp(-t(.03)*200),2700+rng.uniform(-300,300),1.6)*(.5+.03*i); x[o:o+len(n)]+=n
+n=bp(noise(.1)*np.exp(-t(.1)*70),1000,1)*1.6; o=int(.95*R); x[o:o+len(n)]+=n; S['carrete']=x+np.pad(bp(noise(.9),1500,1)*.09,(0,int(R*1.25)-int(R*.9)))
+x=np.zeros(int(R*2.3))
+for o,k,fc,g in ((.0,45,650,.8),(.32,50,380,1.),(.40,90,1700,.6),(.95,60,300,1.1),(1.02,120,1500,.7),(1.75,70,450,.8)): n=bp(noise(.25)*np.exp(-t(.25)*k),fc,1.1)*g*2; i=int(o*R); x[i:i+len(n)]+=n
+T=t(2.3); S['cintadentro']=x+np.sin(2*np.pi*np.cumsum(140+60*np.sin(2*np.pi*.7*T))/R)*.06*((T>.45)&(T<1.75))+lp(noise(2.3),900)*.05*((T>.4))
+T=t(6.); x=noise(6.); x=x-lp(x,1200); S['soplido']=x*(.8+.2*np.sin(2*np.pi*.4*T))*.35+np.sin(2*np.pi*50*T)*.02
+T=t(3.); S['estatica']=noise(3.)*.5+np.sign(np.sin(2*np.pi*50*T))*.03
+for k in ('moneda','error','camara','brillo','laser','sirena'): S.pop(k,None)
 def save(x,p,g=.89):
     x=x/(abs(x).max()+1e-9)*g; w=wave.open('/tmp/s.wav','wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(R); w.writeframes((x*32767).astype('<i2').tobytes()); w.close()
     subprocess.run(['ffmpeg','-v','error','-y','-i','/tmp/s.wav','-c:a','aac','-b:a','112k',p],check=True)
-for k,v in S.items(): save(v,os.path.join(out,f'sfx_{k}.m4a'))
+for k,v in S.items(): save(v,os.path.join(out,f'sfx_{k}.m4a'),.35 if k in ('soplido','estatica') else .89)
 print(len(S))
