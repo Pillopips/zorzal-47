@@ -289,20 +289,23 @@ enum Media {
             for (i, d) in bands.enumerated() { q.bands[i].filterType = d.0; q.bands[i].frequency = d.1; q.bands[i].gain = d.2; q.bands[i].bandwidth = 0.8; q.bands[i].bypass = false }
             chain.append(q)
         }
-        func dist(_ p: AVAudioUnitDistortionPreset, _ w: Float, _ g: Float = -6) { let d = AVAudioUnitDistortion(); d.loadFactoryPreset(p); d.wetDryMix = w; d.preGain = g; chain.append(d) }
         func rev(_ p: AVAudioUnitReverbPreset, _ w: Float) { let r = AVAudioUnitReverb(); r.loadFactoryPreset(p); r.wetDryMix = w; chain.append(r) }
         func del(_ t: Double, _ fb: Float, _ w: Float) { let d = AVAudioUnitDelay(); d.delayTime = t; d.feedback = fb; d.wetDryMix = w; chain.append(d) }
+        // Saturación y modulación hechas a mano: iguales en cualquier aparato
+        func drive(_ x: [Float], _ g: Float) -> [Float] { let n = tanh(g); return x.map { tanh($0 * g * 1.6) / n * 0.7 } }
+        func ring(_ x: [Float], _ f: Float, _ w: Float) -> [Float] { let s = 2 * Float.pi * f / Float(rate); return x.enumerated().map { $1 * (1 - w) + $1 * w * 1.4 * sin(s * Float($0 % 4410000)) } }
+        var post: ([Float]) -> [Float] = { $0 }
         switch id {
         case "helio": pitch(750)
         case "grave": pitch(-420)
-        case "monstruo": pitch(-900); dist(.multiDistortedCubed, 14); rev(.mediumRoom, 15)
-        case "robot": del(0.011, 72, 55); dist(.speechRadioTower, 18)
-        case "alien": pitch(350); dist(.speechCosmicInterference, 40); del(0.05, 40, 25)
+        case "monstruo": pitch(-900); rev(.mediumRoom, 15); post = { drive($0, 3.2) }
+        case "robot": del(0.011, 72, 55); post = { ring($0, 48, 0.75) }
+        case "alien": pitch(350); del(0.05, 40, 25); post = { ring($0, 27, 0.6) }
         case "eco": del(0.28, 45, 38)
         case "catedral": rev(.cathedral, 48)
         case "sala": rev(.largeRoom, 32)
         case "telefono": eq([(.highPass, 420, 0), (.lowPass, 3100, 0), (.parametric, 1600, 7)], 4)
-        case "megafono": eq([(.highPass, 520, 0), (.lowPass, 4200, 0), (.parametric, 2000, 9)]); dist(.speechWaves, 26, -2)
+        case "megafono": eq([(.highPass, 520, 0), (.lowPass, 4200, 0), (.parametric, 2000, 9)]); post = { drive($0, 7) }
         case "agua": eq([(.lowPass, 480, 0), (.parametric, 260, 6)], 3); del(0.03, 40, 30)
         default: return x
         }
@@ -324,7 +327,7 @@ enum Media {
         e.stop()
         if lat > 0, out.count > lat { out.removeFirst(lat) }
         if out.count > x.count { out.removeLast(out.count - x.count) } else if out.count < x.count { out += [Float](repeating: 0, count: x.count - out.count) }
-        return level(out, 0.95)
+        return level(post(out), 0.95)
     }
     static func level(_ x: [Float], _ to: Float) -> [Float] {
         var m: Float = 0; vDSP_maxmgv(x, 1, &m, vDSP_Length(x.count))
