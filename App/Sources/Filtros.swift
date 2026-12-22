@@ -22,7 +22,7 @@ enum Filtros {
     static func def(_ id: String) -> Def? { index[id].map { all[$0] } }
 
     /// Tabla para CIColorCube. car y cal van de −1 a 1: se interpola entre las tablas medidas (Carácter por tramos, Calidez recta a cada lado)
-    static func table(_ id: String, car: Double, cal: Double) -> Data? {
+    static func table(_ id: String, car: Double, cal: Double, luz: Double = 0) -> Data? {
         guard let k = index[id], let bin, bin.count >= (k + 1) * per else { return nil }
         let d = all[k]; var w = [Float](repeating: 0, count: 6)
         if d.sub != nil {
@@ -40,6 +40,16 @@ enum Filtros {
                 for j in 0..<6 where w[j] != 0 { v += w[j] * (Float(b[so + j * per + q]) - b0) }
                 o[i * 4 + c] = min(1, max(0, v / 255))
             } }
+        }
+        if luz > 0 {
+            // Los filtros de foto aplastan las luces, y en vídeo las paredes y los cielos claros quedaban planos:
+            // se les devuelve parte de la diferencia de brillo que tenían. El blanco puro y los tonos medios no cambian
+            let g = Float(n - 1)
+            for b in 0..<n { for gg in 0..<n { for r in 0..<n {
+                let i = (b * n * n + gg * n + r) * 4, y0 = (0.2126 * Float(r) + 0.7152 * Float(gg) + 0.0722 * Float(b)) / g, y = 0.2126 * o[i] + 0.7152 * o[i + 1] + 0.0722 * o[i + 2]
+                let t = min(1, max(0, (y - 0.72) / 0.25)), k = max(0, y - Float(luz) * 0.62 * t * t * (3 - 2 * t) * (1 - y0)) / max(y, 0.001)
+                o[i] *= k; o[i + 1] *= k; o[i + 2] *= k
+            } } }
         }
         return o.withUnsafeBufferPointer { Data(buffer: $0) }
     }

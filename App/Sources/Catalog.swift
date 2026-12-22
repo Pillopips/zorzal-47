@@ -24,7 +24,7 @@ enum Catalog {
         .init(id: "lin", name: "Líneas", group: "Pantalla"), .init(id: "ent", name: "Entrelazado", group: "Pantalla")]
     static let dvParams: [FXParam] = [.init(id: "blo", name: "Compresión", group: "Vídeo digital"), .init(id: "nit", name: "Nitidez dura", group: "Vídeo digital"), .init(id: "color", name: "Desgaste", group: "Vídeo digital")]
     static let medidoParams: [FXParam] = [
-        .init(id: "gran", name: "Cantidad", hi: 0.8, group: "Grano"), .init(id: "tam", name: "Tamaño", lo: 0.6, hi: 3, group: "Grano"), .init(id: "cro", name: "Color", group: "Grano"), .init(id: "agl", name: "Aglomerado", group: "Grano"),
+        .init(id: "gran", name: "Cantidad", hi: 0.8, group: "Grano"), .init(id: "tam", name: "Tamaño", lo: 0.6, hi: 3, group: "Grano"), .init(id: "cro", name: "Color", group: "Grano"), .init(id: "agl", name: "Aglomerado", group: "Grano"), .init(id: "integ", name: "Integración", group: "Grano"),
         .init(id: "gs", name: "En sombras", hi: 1.5, group: "Grano"), .init(id: "gm", name: "En medios", hi: 1.5, group: "Grano"), .init(id: "gh", name: "En luces", hi: 1.5, group: "Grano"), .init(id: "fps", name: "Cadencia", lo: 6, hi: 30, group: "Grano")]
     static func params(_ d: FXDef) -> [FXParam] { switch d.kind { case .film: return filmParams; case .grain: return grainParams; case .medido: return medidoParams; case .tape: return tapeParams; case .dv: return dvParams; case .simple: return [] } }
     /// Tipo de película (respuesta de color) y ventanilla
@@ -40,7 +40,7 @@ enum Catalog {
     private static func tape(_ id: String, _ name: String, _ a: [Double]) -> FXDef {
         FXDef(id: id, name: name, cat: "Cinta", kind: .tape, v: Dictionary(uniqueKeysWithValues: zip(["def", "sang", "halo", "ruido", "wob", "seg", "cab", "perd", "color", "lin", "ent"], a)))
     }
-    private static func medido(_ id: String, _ name: String, _ gran: Double, _ tam: Double, _ cro: Double, _ agl: Double) -> FXDef { FXDef(id: id, name: name, cat: "Grano", kind: .medido, v: ["gran": gran, "tam": tam, "cro": cro, "agl": agl, "gs": 1, "gm": 1, "gh": 1, "fps": 24]) }
+    private static func medido(_ id: String, _ name: String, _ gran: Double, _ tam: Double, _ cro: Double, _ agl: Double) -> FXDef { FXDef(id: id, name: name, cat: "Grano", kind: .medido, v: ["gran": gran, "tam": tam, "cro": cro, "agl": agl, "integ": 0.65, "gs": 1, "gm": 1, "gh": 1, "fps": 24]) }
     private static func grain(_ id: String, _ name: String, _ v: [String: Double]) -> FXDef { FXDef(id: id, name: name, cat: "Grano", kind: .grain, v: v) }
 
     static let fx: [FXDef] = [

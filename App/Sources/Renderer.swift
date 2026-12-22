@@ -231,7 +231,7 @@ final class Renderer {
             let b = glow ? blurred(o, side * 0.022) : o
             o = run("cine", e, [o, b, sz, t, q(k, v("tono"), v("suav"), v("hal")), q(v("temb") * k, v("parp"), v("suc"), v("ray")), q(v("vin"), 0, v("desg"), v("bloom"))]) ?? o
         case .medido:
-            return medido(o, t, gran: v("gran") * k, tam: v("tam"), cro: v("cro"), agl: v("agl"), zonas: (v("gs"), v("gm"), v("gh")), fps: max(1, v("fps")))
+            return medido(o, t, gran: v("gran") * k, tam: v("tam"), cro: v("cro"), agl: v("agl"), zonas: (v("gs"), v("gm"), v("gh")), fps: max(1, v("fps")), integ: v("integ"))
         default: break
         }
         if v("gran") > 0.01 {
@@ -242,10 +242,10 @@ final class Renderer {
     }
 
     /// Grano medido en fotos y pasado a vídeo: cambia en cada fotograma y no toca ni el negro ni el blanco puros
-    func medido(_ i: CIImage, _ t: Double, gran: Double, tam: Double, cro: Double, agl: Double, zonas: (Double, Double, Double) = (1, 1, 1), fps: Double = 24) -> CIImage {
+    func medido(_ i: CIImage, _ t: Double, gran: Double, tam: Double, cro: Double, agl: Double, zonas: (Double, Double, Double) = (1, 1, 1), fps: Double = 24, integ: Double = 0.65) -> CIImage {
         guard gran > 0.004 else { return i }
         let e = i.extent, (tile, g) = Losa.shared.get(tam: tam, agl: agl, corto: Double(min(e.width, e.height)))
-        return run2("grano_med", e, tile, [i, tile, CIVector(x: e.width, y: e.height), t, CIVector(x: gran, y: cro, z: fps, w: g), CIVector(x: zonas.0, y: zonas.1, z: zonas.2, w: 0)]) ?? i
+        return run2("grano_med", e, tile, [i, tile, CIVector(x: e.width, y: e.height), t, CIVector(x: gran, y: cro, z: fps, w: g), CIVector(x: zonas.0, y: zonas.1, z: zonas.2, w: integ * min(1, gran * 8))]) ?? i
     }
 
     func marco(_ i: CIImage, _ f: MarcoUse, _ t: Double) -> CIImage {
@@ -300,13 +300,13 @@ final class Renderer {
     static var lutDir: URL { Store.root.appendingPathComponent("LUT", isDirectory: true) }
 
     func lut(_ f: FilterUse) -> Data? {
-        let id = f.id, car = ((f.car ?? 0) * 30).rounded() / 30, cal = ((f.cal ?? 0) * 30).rounded() / 30, key = car == 0 && cal == 0 ? id : "\(id)|\(car)|\(cal)"
+        let id = f.id, car = ((f.car ?? 0) * 30).rounded() / 30, cal = ((f.cal ?? 0) * 30).rounded() / 30, luz = ((f.luz ?? 0) * 20).rounded() / 20, key = car == 0 && cal == 0 && luz == 0 ? id : "\(id)|\(car)|\(cal)|\(luz)"
         lock.lock(); defer { lock.unlock() }
         if let d = luts[key] { return d }
         if luts.count > 90 { luts.removeAll() }
         var d: Data? = nil
         if id.hasPrefix("lut:") { d = Self.readCube(Self.lutDir.appendingPathComponent(String(id.dropFirst(4)))) }
-        else if Filtros.def(id) != nil { d = Filtros.table(id, car: car, cal: cal) }
+        else if Filtros.def(id) != nil { d = Filtros.table(id, car: car, cal: cal, luz: luz) }
         else if let r = Catalog.viejos.first(where: { $0.id == id })?.r { d = Self.bake(r) }
         if let d { luts[key] = d }
         return d

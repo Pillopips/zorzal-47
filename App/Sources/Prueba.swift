@@ -98,7 +98,7 @@ enum Prueba {
         func down(_ i: CIImage) -> CIImage { R.cg(i.cropped(to: CGRect(origin: .zero, size: full))).map { CIImage(cgImage: $0, options: [.colorSpace: NSNull()]).applyingFilter("CILanczosScaleTransform", parameters: ["inputScale": 1 / 3.0]) } ?? i }
         sheet("efectos", Catalog.fx.map { ($0.name, down(R.effect(A, FXUse(id: $0.id, k: $0.kind == .simple ? 0.75 : 1), 0.37))) }, 11, S)
         sheet("transiciones", Catalog.trans.map { ($0.name, R.transitionPreview($0.id, a, b, 0.42)) }, 10, S)
-        sheet("filtros", [("Original", b)] + Filtros.all.map { ($0.name, R.filter(b, FilterUse(id: $0.id))) }, 12, S)
+        sheet("filtros", [("Original", b)] + Filtros.all.map { ($0.name, R.filter(b, FilterUse(id: $0.id, luz: $0.cat == "Recetas" ? nil : 0.5))) }, 12, S)
         sheet("caracter", Filtros.all.filter { $0.sub != nil }.prefix(5).flatMap { d -> [(String, CIImage)] in
             [("−car", -1.0, 0.0), ("+car", 1.0, 0.0), ("−cal", 0.0, -1.0), ("+cal", 0.0, 1.0)].map { x in (d.name + x.0, R.filter(b, FilterUse(id: d.id, car: x.1, cal: x.2))) } }, 10, S)
         sheet("tonos", (0..<8).flatMap { i -> [(String, CIImage)] in [(Catalog.bands[i].0 + " matiz", R.adjust(b, ["h\(i)": 1], 0)), (Catalog.bands[i].0 + " sat", R.adjust(b, ["s\(i)": -1], 0))] }

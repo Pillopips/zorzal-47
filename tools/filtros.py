@@ -39,12 +39,19 @@ def receta(d,c0,mean=.47):
         ct=c*(1+(h2r(g('shHue',200)/360)-1)*np.minimum(g('shSat')*.9*(1-lq)**1.4,1))*(1+(h2r(g('hiHue',40)/360)-1)*np.minimum(g('hiSat')*.4*lq**1.4,1))*(1+(h2r(g('midHue',30)/360)-1)*np.minimum(g('midSat')*.7*md,1))
         c=ct*np.minimum((c@L)[:,None]/np.maximum((ct@L)[:,None],1e-3),3)
     lo=(org@L)[:,None]; lc=(c@L)[:,None]; cn3=c-lc; co=np.linalg.norm(org-lo,axis=1,keepdims=True); cn=np.linalg.norm(cn3,axis=1,keepdims=True); lq=np.clip(lc,0,1)
-    al=co*1.5+(.115+(.022-.115)*ss(.6,.95,lq))*np.clip(lq/.4,.2,1); xq=cn/al; yq=np.where(xq<.7,xq,.7+.3*np.tanh((xq-.7)/.3)); c=np.where(cn>1e-4,lc+cn3*(yq*al/np.maximum(cn,1e-6)),c)
+    al=co*1.5+(.115+(.022-.115)*ss(.6,.95,lq))*np.clip(lq/.4,.2,1)*d.get('cap',1); xq=cn/al; yq=np.where(xq<.7,xq,.7+.3*np.tanh((xq-.7)/.3)); c=np.where(cn>1e-4,lc+cn3*(yq*al/np.maximum(cn,1e-6)),c)
     return (np.clip(c,0,1)*255).reshape(c0.shape)
 def cubo(d,n=25):
     v=np.linspace(0,255,n); b,gg,r=np.meshgrid(v,v,v,indexing='ij'); return receta(d,np.stack([r,gg,b],-1).astype('f4'))
 film=json.load(open(R+'looks.json'))['film']
 
+# Más carácter que en Editor 2: en vídeo las recetas se parecían demasiado entre sí y al original
+F={'Portra 400':1.9,'Gold 200':1.9,'Ektar 100':1.8,'Superia 400':2.3,'CineStill 800T':2.2,'Velvia 50':1.45,'Cross-process':1.9,'Tri-X 400':1.2}
+NO={'rolloff','shHue','hiHue','midHue','grain','grainSize','grainColor','grainSoft','grainClump','grainRough','grainOutlier','halation','vignette','glow','glowSize','aberration'}
+EX={'Portra 400':dict(hslH5=-.35,hslS5=-.25,hslS1=.06,exposure=.14),'Gold 200':dict(hslS2=.25,hslH5=-.25,exposure=.06),'Ektar 100':dict(hslS0=.4,hslS1=-.12,hslH4=.25,hslS4=.1,hslS5=.05,contrast=.26,temp=.09,shSat=.1,shHue=20,hiSat=.12,hiHue=35),'Superia 400':dict(hslS3=.3,hslH3=.25,shSat=.32,tint=-.2),'CineStill 800T':dict(hslS4=.25,shSat=.42,hiSat=.3),'Velvia 50':dict(hslS1=-.15,hslS3=.35,hslH3=.15,hslH4=.35,hslH5=.45,hslS5=.2,tint=.12,temp=-.05,shSat=.3,shHue=275,contrast=.42,hiSat=.05),'Cross-process':dict(shSat=.5,hiSat=.5,hslH5=-.4),'Tri-X 400':dict()}
+def fuerte(n):
+    d=dict(next(x['d'] for x in film if x['name']==n)); f=F[n]
+    d={k:(v if k in NO else v*f) for k,v in d.items()}; d.update(EX[n]); d['saturation']=max(-1,d.get('saturation',0)); d['cap']=f; return d
 base=[];sub=[];out=[]
 for cat,l in SEL:
     for n in l.split():
@@ -52,7 +59,7 @@ for cat,l in SEL:
         if fl[k]['id'] in vs: s,cal=vs[fl[k]['id']]; e['sub']=len(sub); e['cal']=cal; sub.append(V[s])
         out.append(e)
 for n in REC:
-    d=next(x['d'] for x in film if x['name']==n); base.append(cubo(d).round().astype('u1').ravel()); g=lambda k,v=0.: d.get(k,v)
+    d=next(x['d'] for x in film if x['name']==n); base.append(cubo(fuerte(n)).round().astype('u1').ravel()); g=lambda k,v=0.: d.get(k,v)
     e=dict(id='r:'+n,name=n,cat='Recetas',gran=round(g('grain')*.62,3),tam=round(min(2.2,max(1,g('grainSize',1)*1.25)),2),cro=round(g('grainColor'),2),agl=round(g('grainClump'),2))
     if g('halation'): e['hal']=round(min(1.2,g('halation')*2.3),2)
     if g('vignette'): e['vin']=round(-g('vignette')*1.2,2)

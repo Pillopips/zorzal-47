@@ -7,9 +7,15 @@ static float3 losa(S n, float2 p, float s) {
     float2 v = float2(step(0.5, h1(s * 0.271 + 2.0)), step(0.5, h1(s * 0.533 + 7.0))), q = floor(mix(p, -p, v) + float2(h1(s * 0.713 + 1.0), h1(s * 0.391 + 5.0)) * 512.0), f = q - floor(q / 512.0) * 512.0;
     return (at(n, (f + 0.5) / 512.0, float2(512.0)).rgb * 255.0 - 128.0) / 32.0;
 }
-/// a: cantidad, color, fotogramas/s, ganancia por resolución · g: sombras, medios, luces
+/// a: cantidad, color, fotogramas/s, ganancia por resolución · g: sombras, medios, luces, integración
+/// Integración: quita el realce digital de la cámara (el filo duro con halo) para que la imagen quede hecha de grano y no debajo de él
 extern "C" float4 grano_med(S s, S n, float2 sz, float t, float4 a, float4 g, D d) {
     float2 uv = uvOf(d, sz); float4 o = at(s, uv, sz); float al = max(o.a, 1e-4); float3 c = o.rgb / al; float f = fmod(floor(t * a.z + 0.001), 997.0);
+    if (g.w > 0.01) {
+        float2 e = 1.15 * max(min(sz.x, sz.y) / 1080.0, 0.5) / sz; float3 m = o.rgb * 0.25;
+        for (int i = 0; i < 8; i++) { float2 q = float2(i < 3 ? -1.0 : i < 5 ? 0.0 : 1.0, i == 0 || i == 3 || i == 5 ? -1.0 : i == 1 || i == 6 ? 0.0 : 1.0); m += at(s, uv + q * e, sz).rgb * (q.x * q.y == 0.0 ? 0.125 : 0.0625); }
+        c = mix(c, m / al, g.w);
+    }
     float3 r = losa(n, floor(uv * sz), f + 1.0); float m = (r.x + r.y + r.z) / 3.0;
     float3 q = m * 1.7320508 * sqrt(max(0.0, 1.0 - a.y * 0.6667)) + (r - m) * sqrt(a.y);
     // Cuánto grano lleva cada brillo: curva medida (cero en negro, máximo en medios altos)

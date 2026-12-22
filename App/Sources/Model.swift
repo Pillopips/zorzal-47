@@ -40,8 +40,8 @@ struct Keyframe: Codable, Hashable {
 }
 
 struct SpeedPoint: Codable, Hashable { var x: Double; var v: Double }
-/// `car` y `cal`: Carácter y Calidez, de −1 a 1 (solo en los filtros que los tienen)
-struct FilterUse: Codable, Hashable { var id: String; var k = 1.0; var car: Double? = nil; var cal: Double? = nil }
+/// `car` y `cal`: Carácter y Calidez, de −1 a 1 (solo en los filtros que los tienen) · `luz`: cuánto detalle del original se devuelve a las luces, de 0 a 1
+struct FilterUse: Codable, Hashable { var id: String; var k = 1.0; var car: Double? = nil; var cal: Double? = nil; var luz: Double? = nil }
 /// Marco alrededor de un clip o de todo el vídeo. `vivo`: el filo se rehace en cada fotograma, como en una copia proyectada
 struct MarcoUse: Codable, Hashable { var id: String; var grosor = 0.3; var color = RGBA.white; var esquinas = 0.0; var sombra = 0.0; var irr = 0.5; var semilla = 0; var vivo = false; var texto = "PIPS 400" }
 /// `p`: controles finos tocados por el usuario; los que no están usan el valor del preajuste

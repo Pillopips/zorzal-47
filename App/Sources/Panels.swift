@@ -14,7 +14,7 @@ extension Panel {
     }
     var height: CGFloat {
         switch self {
-        case .volume: return 196; case .opacity, .slip: return 112; case .kfEase, .beats: return 130; case .adjust, .layerAdjust: return 284; case .marco, .marcoTodo: return 330; case .filters, .layerFilters: return 324
+        case .volume: return 196; case .opacity, .slip: return 112; case .kfEase, .beats: return 130; case .adjust, .layerAdjust: return 284; case .marco, .marcoTodo: return 330; case .filters, .layerFilters: return 346
         case .effects, .layerEffects, .film, .layerFilm, .transition: return 366; case .speed: return 330; case .textEdit, .captionStyle: return 330; case .anim, .cutout, .chroma, .mask: return 270; case .captions: return 290
         case .sfx, .stickers, .tts: return 330; default: return 230
         }
@@ -450,7 +450,7 @@ struct FilterPanel: View {
                 Thumb(image: nil, name: "Importar .cube", on: false, size: 76) { importing = true }.overlay(alignment: .top) { Image(systemName: "plus").font(.title2).padding(.top, 25).allowsHitTesting(false) }
                 ForEach(luts, id: \.self) { l in Thumb(image: baker.img[l], name: String(l.dropFirst(4).dropLast(5)), on: on?.id == l, size: 76) { set(FilterUse(id: l), nil) }.onAppear { baker.ask(l) { Renderer.shared.filter($0, FilterUse(id: l)) } } }
             } else {
-                ForEach(Filtros.all.filter { cat.isEmpty || $0.cat == cat }) { f in Thumb(image: baker.img[f.id], name: f.name, on: on?.id == f.id, size: 76) { set(FilterUse(id: f.id), nil) }.onAppear { baker.ask(f.id) { Renderer.shared.filter($0, FilterUse(id: f.id)) } } }
+                ForEach(Filtros.all.filter { cat.isEmpty || $0.cat == cat }) { f in Thumb(image: baker.img[f.id], name: f.name, on: on?.id == f.id, size: 76) { set(FilterUse(id: f.id, luz: f.cat == "Recetas" ? nil : 0.5), nil) }.onAppear { baker.ask(f.id) { Renderer.shared.filter($0, FilterUse(id: f.id)) } } }
             }
         }.padding(.horizontal, 16) }.frame(height: 102)
         .onAppear { scan() }
@@ -460,11 +460,14 @@ struct FilterPanel: View {
             let to = Renderer.lutDir.appendingPathComponent(u.lastPathComponent); try? FileManager.default.removeItem(at: to); try? FileManager.default.copyItem(at: u, to: to); scan()
         }
         if let f = on {
-            Row(name: "Intensidad", value: f.k) { var x = f; x.k = $0; set(x, "fk") }
-            if let d = Filtros.def(f.id), d.sub != nil {
-                Row(name: "Carácter", value: f.car ?? 0, range: -1...1, show: { String(format: "%+.1f", $0 * 6) }, reset: 0) { var x = f; x.car = $0; set(x, "fc") }
-                if d.cal == true { Row(name: "Calidez", value: f.cal ?? 0, range: -1...1, show: { String(format: "%+.1f", $0 * 6) }, reset: 0) { var x = f; x.cal = $0; set(x, "fw") } }
-            }
+            ScrollView { VStack(spacing: 2) {
+                Row(name: "Intensidad", value: f.k) { var x = f; x.k = $0; set(x, "fk") }
+                if let d = Filtros.def(f.id) {
+                    if d.cat != "Recetas" { Row(name: "Cuidar luces", value: f.luz ?? 0) { var x = f; x.luz = $0; set(x, "fl") } }
+                    if d.sub != nil { Row(name: "Carácter", value: f.car ?? 0, range: -1...1, show: { String(format: "%+.1f", $0 * 6) }, reset: 0) { var x = f; x.car = $0; set(x, "fc") } }
+                    if d.cal == true { Row(name: "Calidez", value: f.cal ?? 0, range: -1...1, show: { String(format: "%+.1f", $0 * 6) }, reset: 0) { var x = f; x.cal = $0; set(x, "fw") } }
+                }
+            }.padding(.bottom, 8) }
         }
     }
     func scan() { luts = ((try? FileManager.default.contentsOfDirectory(atPath: Renderer.lutDir.path)) ?? []).filter { $0.lowercased().hasSuffix(".cube") }.sorted().map { "lut:" + $0 } }
