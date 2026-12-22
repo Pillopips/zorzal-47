@@ -13,7 +13,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen ffmpeg
-      - run: cd App && xcodegen generate
+      - run: |
+          sed -i '' 's/    TARGETED_DEVICE_FAMILY: "1"/    TARGETED_DEVICE_FAMILY: "1,2"\
+    SUPPORTS_MACCATALYST: YES/' App/project.yml
+          sed -i '' 's/        PRODUCT_BUNDLE_IDENTIFIER: com.pillopips.zorzal47$/        PRODUCT_BUNDLE_IDENTIFIER: com.pillopips.zorzal47\
+        SUPPORTS_MACCATALYST: YES/' App/project.yml
+          cat App/project.yml | head -50; cd App && xcodegen generate
       - run: SOLO_MEDIOS=1 bash tools/prueba.sh
       - name: Compilar
         run: |
