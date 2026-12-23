@@ -24,7 +24,7 @@ enum Catalog {
         .init(id: "lin", name: "Líneas", group: "Pantalla"), .init(id: "ent", name: "Entrelazado", group: "Pantalla")]
     static let dvParams: [FXParam] = [.init(id: "blo", name: "Compresión", group: "Vídeo digital"), .init(id: "nit", name: "Nitidez dura", group: "Vídeo digital"), .init(id: "color", name: "Desgaste", group: "Vídeo digital")]
     static let vxParams: [FXParam] = [
-        .init(id: "expo", name: "Exposición", group: "Cámara"), .init(id: "duro", name: "Sol duro", group: "Cámara"), .init(id: "cal", name: "Calidez", hi: 2, group: "Cámara"), .init(id: "sat", name: "Color Sony", hi: 1.6, group: "Cámara"), .init(id: "neg", name: "Negros lavados", group: "Cámara"),
+        .init(id: "expo", name: "Exposición", group: "Cámara"), .init(id: "quem", name: "Quemado", group: "Cámara"), .init(id: "duro", name: "Sol duro", group: "Cámara"), .init(id: "cal", name: "Calidez", hi: 2, group: "Cámara"), .init(id: "sat", name: "Color Sony", hi: 1.6, group: "Cámara"), .init(id: "neg", name: "Negros lavados", group: "Cámara"),
         .init(id: "ojo", name: "Ojo de pez", group: "Lente"), .init(id: "esq", name: "Esquinas negras", group: "Lente"),
         .init(id: "def", name: "Definición", group: "Cinta"), .init(id: "nit", name: "Realce", hi: 1.6, group: "Cinta"), .init(id: "sang", name: "Sangrado", hi: 1.6, group: "Cinta"), .init(id: "ent", name: "Entrelazado", group: "Cinta"),
         .init(id: "ruido", name: "Ruido", hi: 1.5, group: "Cinta"), .init(id: "blo", name: "Compresión", hi: 1.5, group: "Cinta"), .init(id: "est", name: "Estela de luces", group: "Cinta")]
@@ -46,7 +46,7 @@ enum Catalog {
         FXDef(id: id, name: name, cat: "Cinta", kind: .tape, v: Dictionary(uniqueKeysWithValues: zip(["def", "sang", "halo", "ruido", "wob", "seg", "cab", "perd", "color", "lin", "ent"], a)))
     }
     private static func vx(_ id: String, _ name: String, _ a: [Double]) -> FXDef {
-        FXDef(id: id, name: name, cat: "Cinta", kind: .vx, v: Dictionary(uniqueKeysWithValues: zip(["expo", "duro", "cal", "sat", "neg", "def", "nit", "sang", "ruido", "blo", "est", "ent", "ojo", "esq", "cuatro"], a)))
+        FXDef(id: id, name: name, cat: "Cinta", kind: .vx, v: Dictionary(uniqueKeysWithValues: zip(["expo", "quem", "duro", "cal", "sat", "neg", "def", "nit", "sang", "ruido", "blo", "est", "ent", "ojo", "esq", "cuatro"], a)))
     }
     private static func medido(_ id: String, _ name: String, _ gran: Double, _ tam: Double, _ cro: Double, _ agl: Double) -> FXDef { FXDef(id: id, name: name, cat: "Grano", kind: .medido, v: ["gran": gran, "tam": tam, "cro": cro, "agl": agl, "integ": 0.65, "gs": 1, "gm": 1, "gh": 1, "fps": 24]) }
     private static func grain(_ id: String, _ name: String, _ v: [String: Double]) -> FXDef { FXDef(id: id, name: name, cat: "Grano", kind: .grain, v: v) }
@@ -64,13 +64,14 @@ enum Catalog {
         film("caduca", "Bobina caducada", 4, suav: 0.45, hal: 0.3, temb: 0.6, parp: 0.5, suc: 0.7, ray: 0.5, vin: 0.45, desg: 0.5, bloom: 0.2, g(0.75, 2.7, 0.6, 0.4, 18)),
         film("mudo", "Cine mudo", 5, suav: 0.55, hal: 0, temb: 0.9, parp: 0.9, suc: 0.9, ray: 0.8, vin: 0.8, bloom: 0.2, marco: 4, g(0.8, 2.7, 0.6, 0, 16)),
 
-        // Ajustados cara a cara con fotogramas de la Sony DCR-VX1000
-        //                                  expo  duro  cal   color negro defin realc sang  ruido compr estel entre ojo   esq   4:3
-        vx("vx1000", "VX1000",              [0.20, 0.45, 1.00, 1.00, 0.30, 0.25, 0.50, 0.80, 0.28, 0.40, 0.35, 0.60]),
-        vx("vx1000f", "VX1000 ojo de pez",  [0.20, 0.45, 1.00, 1.00, 0.30, 0.25, 0.50, 0.80, 0.28, 0.40, 0.35, 0.60, 0.60, 0.60]),
-        vx("vx1000c", "VX1000 4:3",         [0.20, 0.45, 1.00, 1.00, 0.30, 0.25, 0.50, 0.80, 0.28, 0.40, 0.35, 0.60, 0.60, 0.75, 1.00]),
-        vx("vx1000t", "VX1000 atardecer",   [0.16, 0.50, 1.50, 1.25, 0.40, 0.28, 0.70, 0.80, 0.30, 0.50, 0.45, 0.60]),
-        vx("vx1000n", "VX1000 noche",       [0.30, 0.35, 0.50, 0.85, 0.05, 0.40, 0.65, 0.80, 1.00, 0.70, 0.50, 0.60]),
+        // Recorrido de la luz de la Sony DCR-VX1000 (Vx.metal), ajustado con fotogramas de varios filmers. De serie, blancos neutros y poco quemado
+        //                                  expo  quem  duro  cal   color negro defin realc sang  ruido compr estel entre ojo   esq   4:3
+        vx("vx1000", "VX1000",              [0.24, 0.45, 0.45, 0.42, 1.00, 0.20, 0.28, 0.45, 0.80, 0.15, 0.80, 0.35, 0.60]),
+        vx("vx1000f", "VX1000 ojo de pez",  [0.24, 0.45, 0.45, 0.42, 1.00, 0.20, 0.28, 0.45, 0.80, 0.15, 0.80, 0.35, 0.60, 0.60, 0.60]),
+        vx("vx1000c", "VX1000 4:3",         [0.24, 0.45, 0.45, 0.42, 1.00, 0.20, 0.28, 0.45, 0.80, 0.15, 0.80, 0.35, 0.60, 0.60, 0.70, 1.00]),
+        vx("vx1000a", "VX1000 arena",       [0.24, 0.45, 0.45, 1.50, 1.00, 0.20, 0.28, 0.45, 0.80, 0.15, 0.80, 0.35, 0.60]),
+        vx("vx1000t", "VX1000 atardecer",   [0.05, 0.55, 0.45, 1.30, 1.15, 0.20, 0.28, 0.45, 0.80, 0.18, 0.80, 0.45, 0.60]),
+        vx("vx1000n", "VX1000 noche",       [0.12, 0.55, 0.25, 0.50, 0.90, 0.05, 0.35, 0.45, 0.80, 0.80, 0.70, 0.50, 0.60]),
         //                              def   sang  halo  ruido inest segui cabez pérd  desg  lín   entr
         tape("vhslimpio", "VHS limpio", [0.55, 0.52, 0.55, 0.10, 0.10, 0.00, 0.00, 0.00, 0.32, 0.10, 0.30]),
         tape("vhs", "VHS",             [0.45, 0.50, 0.45, 0.45, 0.45, 0.00, 0.55, 0.25, 0.35, 0.30, 0.60]),

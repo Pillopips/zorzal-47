@@ -5,13 +5,13 @@
 static float3 vxYIQ(float3 c) { return float3(dot(c, float3(0.299, 0.587, 0.114)), dot(c, float3(0.596, -0.274, -0.322)), dot(c, float3(0.211, -0.523, 0.312))); }
 static float3 vxRGB(float3 c) { return float3(c.x + 0.956 * c.y + 0.621 * c.z, c.x - 0.272 * c.y - 0.647 * c.z, c.x - 1.106 * c.y + 1.703 * c.z); }
 /// De la luz al sensor, en luz lineal y en el orden de la cámara. b: la escena muy desenfocada
-/// a: exposición, calidez, color, sol duro · neg: negros lavados
-extern "C" float4 vx_ccd(S s, S b, float2 sz, float4 a, float neg, D d) {
+/// a: exposición, calidez, color, sol duro · neg: negros lavados · que: quemado (0 guarda las luces, 1 las revienta como el sensor)
+extern "C" float4 vx_ccd(S s, S b, float2 sz, float4 a, float neg, float que, D d) {
     float2 uv = uvOf(d, sz); float4 o = at(s, uv, sz); float3 x = pow(clamp(o.rgb, 0.0, 1.0), float3(2.2)), w = pow(clamp(at(b, uv, sz).rgb, 0.0, 1.0), float3(2.2));
     // 1. Deshacer el revelado del móvil: abre las luces que tenía comprimidas y separa sol y sombra por zonas
     // El cielo azul no se empuja: con el sol detrás, esta cámara lo daba azul cobalto
-    float l = lum(x), z = pow(mix(lum(w), l, 0.45), 0.4545), cz = ss(0.28, 0.62, (x.b - x.r) / max(x.b, 0.004)), em = a.w * 3.5 * (min(z, 0.88) - 0.49);
-    x *= (1.0 + 1.6 * a.w * l * l * (1.0 - cz)) * exp2(mix(em, min(em, 0.0) - 0.45 * a.w * ss(0.3, 0.6, z), cz));
+    float l = lum(x), z = pow(mix(lum(w), l, 0.45), 0.4545), bz = (x.b - x.r) / max(x.b, 0.004), cz = max(ss(0.28, 0.62, bz), ss(0.20, 0.38, bz) * ss(0.10, 0.24, l)), em = a.w * 3.5 * (min(z, 0.88) - 0.49); em = min(em, 0.0) + max(em, 0.0) * mix(0.15, 1.0, que);
+    x *= (1.0 + 1.6 * a.w * que * l * l * (1.0 - cz)) * exp2(mix(em, min(em, 0.0) - 0.45 * a.w * ss(0.3, 0.6, z), cz));
     // 2. Lente de los noventa: un poco de luz perdida que levanta las sombras cuando hay mucho cielo
     x += w * 0.012 + 0.0015;
     // 3. Prisma y tres CCD: rojos hacia naranja, verdes hacia oliva
@@ -19,11 +19,13 @@ extern "C" float4 vx_ccd(S s, S b, float2 sz, float4 a, float neg, D d) {
     float ve = max(x.g - max(x.r, x.b), 0.0), am = max(min(x.r, x.g) - x.b, 0.0), az = max(x.b - max(x.r, x.g), 0.0);
     x += (float3(0.95, -0.10, 0.36) * ve + float3(0.0, -0.04, 0.12) * am + float3(0.17, -0.09, 0.04) * az) * min(a.z, 1.0);
     // 4. Balance fijo, sin el equilibrado del móvil: el gris de la sombra queda gris y el sol va de casi blanco (0) a arena (1). El azul de verdad no se toca
-    float bl = clamp((x.b - x.r) / max(x.b, 0.004), 0.0, 1.0), az1 = ss(0.42, 0.66, bl), gz = bl * (1.0 - az1); x = mix(x, float3(lum(x)) * float3(0.99, 0.985, 1.03), clamp(gz * 2.4, 0.0, 0.85));
+    // Sombra azulada y cielo pálido se parecen en tono; los separa el brillo
+    float bl = clamp((x.b - x.r) / max(x.b, 0.004), 0.0, 1.0), cl = ss(0.10, 0.24, lum(x)), az1 = max(ss(0.42, 0.66, bl), cl * ss(0.20, 0.36, bl)), gz = bl * (1.0 - az1); x = mix(x, float3(lum(x)) * float3(0.99, 0.985, 1.03), clamp(gz * 2.4, 0.0, 0.85));
+    x *= mix(float3(1.0), float3(1.04, 0.905, 1.03), az1 * cl * min(a.z, 1.0));
     float sol = ss(0.05, 0.30, lum(x)); float3 luz = mix(float3(1.24, 0.950, 0.47), float3(1.10, 0.970, 0.72), ss(0.60, 1.20, lum(x)));
     x *= mix(float3(1.0), mix(float3(1.01, 1.0, 0.94), luz, sol), a.y * (1.0 - 0.9 * az1)); x = max(x, 0.0);
     // 5. Exposición, codo y recorte de cada CCD por su cuenta: primero se llenan rojo y verde, el azul llega tarde, y por eso los blancos pasan por crema
-    x *= exp2(a.x * 2.0); float3 pre = x; x = min(x, 0.62) + 0.38 * (1.0 - exp(-max(x - 0.62, 0.0) * 2.1)); x = mix(x * 1.03, float3(1.0), ss(1.05, 1.60, lum(pre)));
+    x *= exp2(a.x * 2.0); float3 pre = x; float co = mix(0.30, 0.62, que); x = min(x, co) + (1.0 - co) * (1.0 - exp(-max(x - co, 0.0) * mix(1.05, 2.1, que))); x = mix(x * 1.03, float3(1.0), que * ss(1.05, 1.60, lum(pre)));
     // 6. Gamma de vídeo y pedestal
     x = pow(clamp(x, 0.0, 1.0), float3(0.4545)); x = mix(x, x * x * (3.0 - 2.0 * x), 0.22); x = x * (0.955 - 0.05 * neg) + 0.035 + 0.05 * neg;
     return float4(x * o.a, o.a);

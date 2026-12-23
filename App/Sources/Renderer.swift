@@ -255,7 +255,7 @@ final class Renderer {
             if v("est") > 0.01, let l = run("vx_luz", e, [blurred(o, side * 0.012), sz, 0.985 - 0.25 * max(0, v("est") - 0.4)]) {
                 let c = l.applyingFilter("CIColumnAverage", parameters: ["inputExtent": CIVector(cgRect: e)]); b = c.transformed(by: .init(translationX: -c.extent.minX, y: -c.extent.minY))
             }
-            guard let x = run("vx_ccd", e, [o, blurred(o, side * 0.045), sz, q(v("expo"), v("cal"), v("sat"), v("duro")), v("neg")]) else { return i }
+            guard let x = run("vx_ccd", e, [o, blurred(o, side * 0.045), sz, q(v("expo"), v("cal"), v("sat"), v("duro")), v("neg"), v("quem")]) else { return i }
             return run2("vx", e, b, [x, b, o, sz, t, q(v("def"), v("nit"), v("sang"), v("ruido")), q(v("blo"), v("est"), v("ent"), k)]) ?? i
         case .film:
             let glow = v("hal") > 0.01 || v("bloom") > 0.01
