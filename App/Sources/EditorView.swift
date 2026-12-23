@@ -264,6 +264,8 @@ struct EditorView: View {
     enum Pick: Identifiable { case main, overlay, replace, sound; var id: Self { self } }
 
     init(_ p: Project) { _m = StateObject(wrappedValue: EditorModel(p)) }
+    /// Los avisos del sistema salen con el modo de la ventana: en claro, las letras blancas no se veían
+    static func oscuro(_ on: Bool) { for case let s as UIWindowScene in UIApplication.shared.connectedScenes { s.windows.forEach { $0.overrideUserInterfaceStyle = on ? .dark : .unspecified } } }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -318,12 +320,12 @@ struct EditorView: View {
         .alert("Nombre del proyecto", isPresented: $rename) { TextField("Nombre", text: $name); Button("Guardar") { if !name.isEmpty { m.edit { $0.name = name } } }; Button("Cancelar", role: .cancel) {} }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in m.player.pause(); m.save(now: true) }
         .onAppear {
-            UIApplication.shared.isIdleTimerDisabled = true
+            UIApplication.shared.isIdleTimerDisabled = true; Self.oscuro(true)
             #if targetEnvironment(simulator) || targetEnvironment(macCatalyst)
             Prueba.hook(m)
             #endif
         }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false; Self.oscuro(false) }
         .statusBarHidden(full).persistentSystemOverlays(full ? .hidden : .automatic)
     }
 
