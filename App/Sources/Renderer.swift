@@ -261,7 +261,10 @@ final class Renderer {
             if v("est") > 0.01, let l = run("vx_luz", e, [blurred(o, side * 0.012), sz, 0.985 - 0.25 * max(0, v("est") - 0.4)]) {
                 let c = l.applyingFilter("CIColumnAverage", parameters: ["inputExtent": CIVector(cgRect: e)]); b = c.transformed(by: .init(translationX: -c.extent.minX, y: -c.extent.minY))
             }
-            guard let x = run("vx_ccd", e, [o, blurred(o, side * 0.045), sz, q(v("expo"), v("cal"), v("sat"), v("duro")), v("neg"), v("quem")]) else { return i }
+            // Mismas líneas que calcula el núcleo vx, para que el filtro óptico mida justo un punto
+            let vz: Double = min(max((1.1 - Double(e.width / e.height)) / 0.54, 0), 1), alto: Double = 1 + 0.35 * vz * vz * (3 - 2 * vz)
+            let lin: Double = (340 + 280 * Double(v("def"))) * alto
+            guard let x = run("vx_ccd", e, [o, blurred(o, side * 0.045), sz, q(v("expo"), v("cal"), v("sat"), v("duro")), v("neg"), v("quem"), Double(e.height) / lin / 3]) else { return i }
             return run2("vx", e, b, [x, b, o, sz, t, q(v("def"), v("nit"), v("sang"), v("ruido")), q(v("blo"), v("est"), v("ent"), k)]) ?? i
         case .film:
             let glow = v("hal") > 0.01 || v("bloom") > 0.01
