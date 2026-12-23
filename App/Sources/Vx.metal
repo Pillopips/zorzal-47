@@ -15,13 +15,14 @@ extern "C" float4 vx_ccd(S s, S b, float2 sz, float4 a, float neg, float que, fl
     float3 su = float3(0.0); float sw = 0.0;
     for (int i = 0; i < 8; i++) {
         float3 k = pow(clamp(at(b, float2(0.20 + 0.20 * float(i % 4), i < 4 ? 0.66 : 0.86), sz).rgb, 0.0, 1.0), float3(2.2)) + 0.002;
-        float kw = ss(0.015, 0.08, lum(k)) * (1.0 - ss(0.05, 0.35, (k.g - max(k.r, k.b)) / k.g)) + 0.001; su += k / lum(k) * kw; sw += kw;
+        float kw = ss(0.015, 0.08, lum(k)) * (1.0 - ss(0.05, 0.35, (k.g - max(k.r, k.b)) / k.g)) * (1.0 - ss(0.84, 0.95, (k.b - k.r) / k.b)) + 0.001; su += k / lum(k) * kw; sw += kw;
     }
-    su /= sw; float az0 = ss(0.02, 0.30, (su.b - su.r) / su.b), arr = ss(0.62, 0.38, uv.y);
+    // Agua, piscina o pista pintada: tan azules que no son sombra. No cuentan como suelo ni se tocan
+    su /= sw; float az0 = ss(0.02, 0.30, (su.b - su.r) / su.b) * ss(0.15, 1.2, sw), arr = ss(0.62, 0.38, uv.y);
     float3 gan = clamp(float3(0.97, 1.0, 1.03) / su, 0.45, 2.0); gan /= lum(gan * su);
     // Arriba, lo azul y claro es cielo: conserva parte de su azul
-    float fr = (x.b - x.r) / max(max(x.b, x.r), 0.004), ci = arr * ss(0.06, 0.66, fr) * ss(0.02, 0.16, lum(x)), so = az0 * ss(0.0, 0.30, fr) * (1.0 - ci);
-    x *= mix(float3(1.0), gan, az0 * (1.0 - 0.72 * ci) * mix(0.10, 1.0, ss(-0.45, 0.20, fr)));
+    float fr = (x.b - x.r) / max(max(x.b, x.r), 0.004), ci = arr * ss(0.06, 0.66, fr) * ss(0.02, 0.16, lum(x)), pin = ss(0.86, 0.96, fr) * ss(0.010, 0.05, lum(x)), so = az0 * ss(0.0, 0.30, fr) * (1.0 - ci) * (1.0 - pin);
+    x *= mix(float3(1.0), gan, az0 * (1.0 - 0.72 * ci) * mix(0.10, 1.0, ss(-0.45, 0.20, fr)) * (1.0 - 0.8 * pin));
     // Bajo farolas o sol bajo solo se templa un poco, y en arena nada: ahí el tono cálido es lo que se busca
     x *= mix(float3(1.0), gan, 0.42 * ss(0.10, 0.50, (su.r - su.b) / su.r) * (1.0 - ss(0.7, 1.05, a.y)) * (1.0 - ci) * ss(0.30, -0.10, fr));
     // Al anochecer el móvil ilumina el cielo; este sensor, expuesto para la farola, lo dejaba oscuro y grisáceo
@@ -38,9 +39,11 @@ extern "C" float4 vx_ccd(S s, S b, float2 sz, float4 a, float neg, float que, fl
     float3 m = float3(dot(x, float3(1.30, -0.24, -0.06)), dot(x, float3(-0.02, 1.06, -0.04)), dot(x, float3(-0.03, -0.20, 1.23))); x = max(mix(float3(lum(x)), m, a.z), 0.0);
     float ve = max(x.g - max(x.r, x.b), 0.0), am = max(min(x.r, x.g) - x.b, 0.0), az = max(x.b - max(x.r, x.g), 0.0);
     x += (float3(0.95, -0.10, 0.36) * ve + float3(-0.03, -0.04, 0.20) * am + float3(0.10, 0.03, -0.10) * az) * min(a.z, 1.0);
+    // Un azul profundo (cielo, agua) sigue azul, nunca violeta: proporciones medidas en cintas. La ropa morada no entra
+    float hon = ss(0.68, 0.90, fr); x = mix(x, float3(min(x.r, max(x.g, 0.36 * x.b) * 0.66), max(x.g, 0.36 * x.b), x.b), hon);
     // 4. Balance fijo, sin el equilibrado del móvil: el gris de la sombra queda gris y el sol va de casi blanco (0) a arena (1). El azul de verdad no se toca
     // Sombra azulada y cielo pálido se parecen en tono; los separa el brillo
-    float bl = clamp((x.b - x.r) / max(x.b, 0.004), 0.0, 1.0), cl = ss(0.10, 0.24, lum(x)), az1 = mix(max(ss(0.42, 0.66, bl), cl * ss(0.14, 0.44, bl)), ci, az0), gz = bl * (1.0 - az1) * (1.0 + 2.0 * az0); x = mix(x, float3(lum(x)) * float3(0.99, 0.985, 1.03), clamp(max(gz * 2.4, so * 0.80), 0.0, 0.88));
+    float bl = clamp((x.b - x.r) / max(x.b, 0.004), 0.0, 1.0), cl = ss(0.10, 0.24, lum(x)), az1 = mix(max(ss(0.42, 0.66, bl), cl * ss(0.14, 0.44, bl)), max(ci, pin), az0), gz = bl * (1.0 - az1) * (1.0 + 2.0 * az0); x = mix(x, float3(lum(x)) * float3(0.99, 0.985, 1.03), clamp(max(gz * 2.4, so * 0.80), 0.0, 0.88));
     x *= mix(float3(1.0), float3(1.05, 0.875, 1.06), az1 * ss(0.15, 0.75, fr) * cl * min(a.z, 1.0));
     float sol = ss(0.05, 0.30, lum(x)); float3 luz = mix(float3(1.25, 0.925, 0.47), float3(1.10, 0.960, 0.72), ss(0.60, 1.20, lum(x)));
     x *= mix(float3(1.0), mix(float3(1.01, 1.0, 0.94), luz, sol), a.y * (1.0 - mix(0.9, 0.45, ss(0.7, 1.15, a.y)) * az1) * (1.0 - 0.85 * so)); x = max(x, 0.0);
