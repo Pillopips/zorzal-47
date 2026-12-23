@@ -151,6 +151,9 @@ enum Prueba {
         sheet("fugas", Catalog.trans.filter { $0.cat == "Fugas" }.flatMap { d -> [(String, CIImage?)] in [0.2, 0.36, 0.5, 0.64, 0.8].map { k in ("\(d.name) \(k)", R.transitionPreview(d.id, a, b, k)) } }, 10, S)
         sheet("color", [("original", b), ("curva S", R.adjust(b, ["cm1": -0.08, "cm3": 0.08], 0)), ("rojo +", R.adjust(b, ["cr2": 0.15], 0)), ("azul", R.adjust(b, ["cb0": 0.12, "cb4": -0.12], 0)), ("lavado", R.adjust(b, ["cm0": 0.15, "cm4": -0.1], 0)), ("global", R.adjust(b, ["glT": 0.55, "glS": 0.7], 0)), ("ruedas", R.adjust(b, ["shT": 0.6, "shS": 0.6, "hiT": 0.1, "hiS": 0.6], 0)), ("ruido 80", R.adjust(b, ["limpia": 0.8], 0))], 8, S)
         for v in ["vx1000", "vx1000t", "vx1000n", "vx1000f", "vx1000c", "vx1000a"] { let g = small("f1.jpg", CGSize(width: 1080, height: 1920)); if let cg = R.cg(R.effect(g, FXUse(id: v, k: 1), 0.5)) { try? UIImage(cgImage: cg).jpegData(compressionQuality: 0.9)?.write(to: out.appendingPathComponent("look-\(v).jpg")) } }
+        // Las franjas del 4:3 tienen que ser negras de verdad
+        do { let im = R.effect(small("f1.jpg", CGSize(width: 1080, height: 1920)), FXUse(id: "vx1000c", k: 1), 0.5)
+            for y in [40.0, 1780.0] { if let d = R.cg(im.cropped(to: CGRect(x: 0, y: y, width: 1080, height: 100)))?.dataProvider?.data as Data? { var mx = 0; for (n, b) in d.enumerated() where n % 4 != 3 { mx = max(mx, Int(b)) }; log("franja 4:3 en \(Int(y)): máximo \(mx) \(mx < 4 ? "bien" : "FALLA")") } } }
         curvas()
         do { let t0 = Date(); _ = Losa.shared.get(tam: 1.3, agl: 0.2, corto: 1080); log(String(format: "losa de grano: %.0f ms", Date().timeIntervalSince(t0) * 1000)) }
         sheet("ajustes", Catalog.adjust.flatMap { d in [-0.8, 0.8].map { v in ("\(d.name) \(v)", R.adjust(b, [d.id: d.bi ? v : abs(v)], 0)) } }, 10, S)

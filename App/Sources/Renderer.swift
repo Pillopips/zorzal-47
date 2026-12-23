@@ -248,7 +248,13 @@ final class Renderer {
                 let w = min(e.width, e.height * 4 / 3).rounded(.down), h = (w * 3 / 4).rounded(.down), c = CGRect(x: e.minX + ((e.width - w) / 2).rounded(.down), y: e.minY + ((e.height - h) / 2).rounded(.down), width: w, height: h)
                 var g = f; g.p = (f.p ?? [:]).merging(["cuatro": 0]) { $1 }
                 let r = analog(i.cropped(to: c).transformed(by: .init(translationX: -c.minX, y: -c.minY)), d, g, t0).transformed(by: .init(translationX: c.minX, y: c.minY))
-                return r.composited(over: CIImage(color: .black).cropped(to: e)).cropped(to: e)
+                // Las franjas van encima: Core Image no recorta la salida del núcleo y se veían los bordes estirados
+                var out = r
+                let negro = CIImage(color: .black)
+                func tapa(_ x0: CGFloat, _ y0: CGFloat, _ x1: CGFloat, _ y1: CGFloat) { if x1 - x0 > 1, y1 - y0 > 1 { out = negro.cropped(to: CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)).composited(over: out) } }
+                tapa(e.minX, c.maxY - 1, e.maxX, e.maxY); tapa(e.minX, e.minY, e.maxX, c.minY + 1)
+                tapa(e.minX, e.minY, c.minX + 1, e.maxY); tapa(c.maxX - 1, e.minY, e.maxX, e.maxY)
+                return out.cropped(to: e)
             }
             if v("ojo") > 0.01 || v("esq") > 0.01 { o = run("century", e, [o, sz, v("ojo"), v("esq")]) ?? o }
             var b = CIImage(color: .black).cropped(to: CGRect(x: 0, y: 0, width: e.width, height: 1))

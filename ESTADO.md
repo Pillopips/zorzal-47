@@ -38,6 +38,7 @@ La Sony DCR-VX1000 de los vídeos de skate. **Solo la cámara: el usuario no qui
   - El tono crema/arena es balance de blancos del filmer, no de la cámara (lo dijo el usuario y se ve al comparar crews). De serie `cal` 0,42; arena 1,15 (con 1,5 se va a mostaza).
   - Él graba a 60 y sube a 30, como la mayoría de esos vídeos: el look se juzga a 30.
   - Medido en: GX1000 (cgiFHll1tBk, QL-vzHC-CoQ), TRY HARD (3KoUcq-Hx-4), Nueva York (Iyqf8v2-B70), Vigo en bruto (dYCtsA22Q7U). Sol neutro 247/234/201, sombra 119/117/118, cielo 143/167/215, árbol al sol 151/137/83.
+  - Core Image no recorta la salida de un núcleo a su `extent` al componer: en el 4:3 salían los bordes estirados en vez de negro. Las franjas se pintan encima; lo vigila `Prueba` («franja 4:3»).
   - **Probar siempre en movimiento**, no solo en fotos: el cielo azul pálido se volvía beige al girar la cámara porque se confundía con la sombra azulada (los separa el brillo). Clip de prueba: `examples/03_skateboarder.mp4` de facebookresearch/EdgeTAM.
 - **Textura** medida en un original casi sin comprimir (archive.org, `Eastcrust-Video-720p`, 480p a 8,3 Mbps, etiquetado VX1000): el realce es suave (rebote 0,03-0,13) y el ruido bajo de día. En YouTube parecen el doble: no usarlo para textura. Más originales a 2K en archive.org: `end-of-the-world_2020`, `own-little-world-remaster`, `curved-universe`.
 - **Estela de luces** (`vx_luz` + media por columnas): raya fina lavanda solo bajo focos sueltos; un cielo quemado no deja raya.
