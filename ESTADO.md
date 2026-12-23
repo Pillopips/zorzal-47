@@ -30,6 +30,10 @@ La Sony DCR-VX1000 de los vídeos de skate. **Solo la cámara: el usuario no qui
 - Verdes a dorado, azules a lavanda, negros granate. Tres ajustes (día, atardecer, noche) y 11 controles.
 - Las subidas ampliadas con IA sirven para el color, no para la textura: borran ruido y entrelazado.
 
+- **Textura** medida en un original casi sin comprimir (archive.org, `Eastcrust-Video-720p`, 480p a 8,3 Mbps, etiquetado VX1000): el realce es suave (rebote 0,03-0,13) y el ruido bajo de día. En YouTube parecen el doble: no usarlo para textura. Más originales a 2K en archive.org: `end-of-the-world_2020`, `own-little-world-remaster`, `curved-universe`.
+- **Estela de luces** (`vx_luz` + media por columnas): raya fina lavanda solo bajo focos sueltos; un cielo quemado no deja raya.
+- **Ojo de pez** (`century`, control «Lente», preajuste «VX1000 ojo de pez»): reproyecta el gran angular del móvil a radio = ángulo, con las esquinas negras redondeadas. No añade campo de visión: el parecido con la Century de verdad depende de grabar en 0,5×. El usuario dijo que si queda feo se descarta: pendiente de su opinión.
+
 ## Versión 0.5 (fallos y peticiones tras probar la 0.4)
 - **Recortar clips**: el borde se enseña con filtros y efectos (`Player.showEdge`), las miniaturas van clavadas al original, el cabezal ya no salta al soltar y un clip con curva se corta sin cambiar la velocidad del resto (`SpeedMap.trim`). `rebuild` vuelve siempre a `player.time`.
 - **Lo que va encima de un clip** (textos, capas, subtítulos) sigue pegado al mismo momento del vídeo al recortar o cambiar la velocidad (`EditorModel.anchored`).

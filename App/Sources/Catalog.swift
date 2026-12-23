@@ -26,7 +26,8 @@ enum Catalog {
     static let vxParams: [FXParam] = [
         .init(id: "expo", name: "Exposición", group: "Cámara"), .init(id: "cal", name: "Calidez", hi: 2, group: "Cámara"), .init(id: "sat", name: "Color Sony", hi: 1.6, group: "Cámara"), .init(id: "neg", name: "Negros lavados", group: "Cámara"),
         .init(id: "def", name: "Definición", group: "Vídeo"), .init(id: "nit", name: "Realce", hi: 1.6, group: "Vídeo"), .init(id: "sang", name: "Sangrado", hi: 1.6, group: "Vídeo"), .init(id: "ent", name: "Entrelazado", group: "Vídeo"),
-        .init(id: "ruido", name: "Ruido", hi: 1.5, group: "Vídeo"), .init(id: "blo", name: "Compresión", hi: 1.5, group: "Vídeo"), .init(id: "est", name: "Estela de luces", group: "Vídeo")]
+        .init(id: "ruido", name: "Ruido", hi: 1.5, group: "Vídeo"), .init(id: "blo", name: "Compresión", hi: 1.5, group: "Vídeo"), .init(id: "est", name: "Estela de luces", group: "Vídeo"),
+        .init(id: "ojo", name: "Ojo de pez", group: "Lente")]
     static let medidoParams: [FXParam] = [
         .init(id: "gran", name: "Cantidad", hi: 0.8, group: "Grano"), .init(id: "tam", name: "Tamaño", lo: 0.6, hi: 3, group: "Grano"), .init(id: "cro", name: "Color", group: "Grano"), .init(id: "agl", name: "Aglomerado", group: "Grano"), .init(id: "integ", name: "Integración", group: "Grano"),
         .init(id: "gs", name: "En sombras", hi: 1.5, group: "Grano"), .init(id: "gm", name: "En medios", hi: 1.5, group: "Grano"), .init(id: "gh", name: "En luces", hi: 1.5, group: "Grano"), .init(id: "fps", name: "Cadencia", lo: 6, hi: 30, group: "Grano")]
@@ -45,7 +46,7 @@ enum Catalog {
         FXDef(id: id, name: name, cat: "Cinta", kind: .tape, v: Dictionary(uniqueKeysWithValues: zip(["def", "sang", "halo", "ruido", "wob", "seg", "cab", "perd", "color", "lin", "ent"], a)))
     }
     private static func vx(_ id: String, _ name: String, _ a: [Double]) -> FXDef {
-        FXDef(id: id, name: name, cat: "Cinta", kind: .vx, v: Dictionary(uniqueKeysWithValues: zip(["expo", "cal", "sat", "def", "nit", "sang", "ruido", "blo", "est", "ent", "neg"], a)))
+        FXDef(id: id, name: name, cat: "Cinta", kind: .vx, v: Dictionary(uniqueKeysWithValues: zip(["expo", "cal", "sat", "def", "nit", "sang", "ruido", "blo", "est", "ent", "neg", "ojo"], a)))
     }
     private static func medido(_ id: String, _ name: String, _ gran: Double, _ tam: Double, _ cro: Double, _ agl: Double) -> FXDef { FXDef(id: id, name: name, cat: "Grano", kind: .medido, v: ["gran": gran, "tam": tam, "cro": cro, "agl": agl, "integ": 0.65, "gs": 1, "gm": 1, "gh": 1, "fps": 24]) }
     private static func grain(_ id: String, _ name: String, _ v: [String: Double]) -> FXDef { FXDef(id: id, name: name, cat: "Grano", kind: .grain, v: v) }
@@ -65,9 +66,11 @@ enum Catalog {
 
         // Medidos en cintas en bruto de la Sony DCR-VX1000
         //                               expo  cal   color defin realc sang  ruido compr estel entre negro
-        vx("vx1000", "VX1000",          [0.30, 0.85, 1.00, 0.50, 0.80, 0.80, 0.35, 0.50, 0.15, 0.30, 0.30]),
-        vx("vx1000t", "VX1000 atardecer", [0.38, 1.50, 1.25, 0.50, 0.80, 0.80, 0.35, 0.50, 0.20, 0.30, 0.45]),
-        vx("vx1000n", "VX1000 noche",   [0.35, 0.55, 0.85, 0.45, 0.70, 0.90, 0.80, 0.70, 0.60, 0.30, 0.05]),
+        vx("vx1000", "VX1000",          [0.30, 0.85, 1.00, 0.60, 0.45, 0.55, 0.30, 0.20, 0.35, 0.20, 0.30]),
+        vx("vx1000t", "VX1000 atardecer", [0.38, 1.50, 1.25, 0.60, 0.45, 0.55, 0.30, 0.20, 0.45, 0.20, 0.45]),
+        vx("vx1000n", "VX1000 noche",   [0.35, 0.55, 0.85, 0.55, 0.40, 0.60, 0.80, 0.40, 0.70, 0.20, 0.05]),
+        // Con la lente Century encima (va mejor con lo grabado en 0,5×)
+        vx("vx1000f", "VX1000 ojo de pez", [0.30, 0.85, 1.00, 0.60, 0.45, 0.55, 0.30, 0.20, 0.35, 0.20, 0.30, 0.85]),
         //                              def   sang  halo  ruido inest segui cabez pérd  desg  lín   entr
         tape("vhslimpio", "VHS limpio", [0.55, 0.52, 0.55, 0.10, 0.10, 0.00, 0.00, 0.00, 0.32, 0.10, 0.30]),
         tape("vhs", "VHS",             [0.45, 0.50, 0.45, 0.45, 0.45, 0.00, 0.55, 0.25, 0.35, 0.30, 0.60]),

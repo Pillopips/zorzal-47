@@ -48,7 +48,7 @@ final class Renderer {
         ligero = CIContext(mtlDevice: device, options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull(), .workingFormat: CIFormat.BGRA8, .cacheIntermediates: false, .name: "pips.ligero"])
         photos.countLimit = 24
         if let url = Bundle.main.url(forResource: "default", withExtension: "metallib"), let data = try? Data(contentsOf: url) {
-            let names = Catalog.fx.filter { $0.kind == .simple }.map { "fx_" + $0.id } + Catalog.trans.map { "tr_" + $0.id } + ["ajuste", "croma", "mascara", "silueta", "contorno", "cine", "grano_pro", "grano_med", "color_tonos", "marco", "ventanilla", "cinta_vhs", "minidv", "curvas", "limpia", "vx"]
+            let names = Catalog.fx.filter { $0.kind == .simple }.map { "fx_" + $0.id } + Catalog.trans.map { "tr_" + $0.id } + ["ajuste", "croma", "mascara", "silueta", "contorno", "cine", "grano_pro", "grano_med", "color_tonos", "marco", "ventanilla", "cinta_vhs", "minidv", "curvas", "limpia", "vx", "vx_luz", "century"]
             for n in names {
                 do { kernels[n] = try CIKernel(functionName: n, fromMetalLibraryData: data) } catch { print("KERNEL-FALLA \(n): \(error)") }
             }
@@ -243,8 +243,12 @@ final class Renderer {
         case .dv:
             return run("minidv", e, [o, o, sz, t, q(k, v("blo"), v("nit"), v("color")), zero, zero]) ?? i
         case .vx:
-            let b = v("est") > 0.01 ? blurred(o, side * 0.004) : o
-            return run("vx", e, [o, b, sz, t, q(k, v("expo"), v("cal"), v("sat")), q(v("def"), v("nit"), v("sang"), v("ruido")), q(v("blo"), v("est"), v("ent"), v("neg"))]) ?? i
+            if v("ojo") > 0.01 { o = run("century", e, [o, sz, v("ojo")]) ?? o }
+            var b = CIImage(color: .black).cropped(to: CGRect(x: 0, y: 0, width: e.width, height: 1))
+            if v("est") > 0.01, let l = run("vx_luz", e, [blurred(o, side * 0.012), sz, 0.97 - 0.2 * v("est")]) {
+                let c = l.applyingFilter("CIColumnAverage", parameters: ["inputExtent": CIVector(cgRect: e)]); b = c.transformed(by: .init(translationX: -c.extent.minX, y: -c.extent.minY))
+            }
+            return run2("vx", e, b, [o, b, sz, t, q(k, v("expo"), v("cal"), v("sat")), q(v("def"), v("nit"), v("sang"), v("ruido")), q(v("blo"), v("est"), v("ent"), v("neg"))]) ?? i
         case .film:
             let glow = v("hal") > 0.01 || v("bloom") > 0.01
             let b = glow ? blurred(o, side * 0.022) : o
