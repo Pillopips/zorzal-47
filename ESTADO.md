@@ -30,7 +30,7 @@ Después: Android y navegador.
 - **Transiciones**: el montaje espera a que pare el dedo (`rebuild(delay:)`) y luego se enseña sola (`EditorModel.show`).
 - **Velocidad** y **Ajustar** calcados a capturas de Edits del usuario: curva grande con línea que se arrastra, añadir/quitar punto, imán en 1×, plantillas solo al pedirlas; pestañas con automático, blancos, tonos, piel, estilo, ruedas, curvas (`Color.metal`) y ajustes guardados (`ajustes.json`).
 - **Archivos**: `Archivos.elegir` (selector del sistema con copia). No usar `.fileImporter`: con dos en la misma pantalla solo funciona uno.
-- **Fluidez**: dos fotogramas en marcha a la vez, pasos de 8 bits y tamaño que baja solo mientras se reproduce si la gráfica no llega (`Ritmo`); en pausa y al exportar, completo. En el simulador, todo puesto: de 41 a 27 ms por fotograma.
+- **Fluidez**: dos fotogramas en marcha a la vez, pasos de 8 bits y tamaño que baja solo mientras se reproduce si la gráfica no llega (`Ritmo`); en pausa y al exportar, completo. En el simulador, todo puesto: de 41 a 27 ms por fotograma; en Mac, de 33 a 18.
 - Pantalla completa, copiar ajustes entre clips, VHS limpio, 8 mm sin perforación (Super 8 la conserva).
 - Solo se exporta en SDR: el usuario dijo que el HDR le da igual.
 
