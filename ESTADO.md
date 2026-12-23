@@ -7,6 +7,13 @@ Después: Android y navegador.
 - IPA (enlace fijo): https://github.com/Pillopips/zorzal-47/releases/download/ultima/zorzal.ipa
 - Se instala con Sideloadly. iOS 17 o posterior.
 
+## Pendiente para la siguiente versión (pedido por el usuario)
+- **Versión dentro de la app.** Hoy no sale en ningún sitio. En la pantalla de Proyectos (`ProjectsView`, `Home.swift`):
+  - Número de versión instalada, en pequeño junto al título (`CFBundleShortVersionString`).
+  - Al tocarlo, novedades: qué cambia en cada versión, en lenguaje llano (empezar por 0.5, 0.6, 0.7 y 0.7.1, que están más abajo).
+  - Aviso si hay una más nueva, con botón directo al IPA. Se puede comparar con el nombre del release: `https://api.github.com/repos/Pillopips/zorzal-47/releases/tags/ultima`, sin cuenta ni clave. Sin conexión no debe molestar ni retrasar el arranque.
+  - Comparar por números, no como texto (0.10 es mayor que 0.9).
+
 ## Cómo se trabaja
 - Español, corto, sin jerga. Nunca soluciones de pago. Dar siempre los enlaces.
 - Rama `dev`: GitHub compila y prueba (workflow «Prueba»: láminas, exportación y capturas de pantalla en la rama `capturas`). Luego `main`: compila y publica el IPA.
