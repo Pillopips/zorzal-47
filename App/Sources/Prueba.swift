@@ -137,7 +137,7 @@ enum Prueba {
 
     static func motor() async {
         let R = Renderer.shared
-        log(out.path); log("núcleos \(R.kernelCount) de \(Catalog.fx.filter { $0.kind == .simple }.count + Catalog.trans.count + 18)")
+        log(out.path); log("núcleos \(R.kernelCount) de \(Catalog.fx.filter { $0.kind == .simple }.count + Catalog.trans.count + 19)")
         let S = CGSize(width: 180, height: 320), a = small("f1.jpg", S), b = small("f2.jpg", S), full = CGSize(width: 540, height: 960), A = small("f2.jpg", full)
         func down(_ i: CIImage) -> CIImage { R.cg(i.cropped(to: CGRect(origin: .zero, size: full))).map { CIImage(cgImage: $0, options: [.colorSpace: NSNull()]).applyingFilter("CILanczosScaleTransform", parameters: ["inputScale": 1 / 3.0]) } ?? i }
         sheet("efectos", Catalog.fx.map { ($0.name, down(R.effect(A, FXUse(id: $0.id, k: $0.kind == .simple ? 0.75 : 1), 0.37))) }, 11, S)
@@ -150,7 +150,7 @@ enum Prueba {
         sheet("marcos", Catalog.marcos.flatMap { d -> [(String, CIImage)] in [(d.name, down(R.marco(A, MarcoUse(id: d.id, color: d.color), 0))), (d.name + " 3", down(R.marco(A, MarcoUse(id: d.id, color: .white, semilla: 3), 0)))] }, 7, S)
         sheet("fugas", Catalog.trans.filter { $0.cat == "Fugas" }.flatMap { d -> [(String, CIImage?)] in [0.2, 0.36, 0.5, 0.64, 0.8].map { k in ("\(d.name) \(k)", R.transitionPreview(d.id, a, b, k)) } }, 10, S)
         sheet("color", [("original", b), ("curva S", R.adjust(b, ["cm1": -0.08, "cm3": 0.08], 0)), ("rojo +", R.adjust(b, ["cr2": 0.15], 0)), ("azul", R.adjust(b, ["cb0": 0.12, "cb4": -0.12], 0)), ("lavado", R.adjust(b, ["cm0": 0.15, "cm4": -0.1], 0)), ("global", R.adjust(b, ["glT": 0.55, "glS": 0.7], 0)), ("ruedas", R.adjust(b, ["shT": 0.6, "shS": 0.6, "hiT": 0.1, "hiS": 0.6], 0)), ("ruido 80", R.adjust(b, ["limpia": 0.8], 0))], 8, S)
-        for v in ["vx1000", "vx1000t", "vx1000n", "vx1000f"] { let g = small("f1.jpg", CGSize(width: 1080, height: 1920)); if let cg = R.cg(R.effect(g, FXUse(id: v, k: 1), 0.5)) { try? UIImage(cgImage: cg).jpegData(compressionQuality: 0.9)?.write(to: out.appendingPathComponent("look-\(v).jpg")) } }
+        for v in ["vx1000", "vx1000t", "vx1000n", "vx1000f", "vx1000c"] { let g = small("f1.jpg", CGSize(width: 1080, height: 1920)); if let cg = R.cg(R.effect(g, FXUse(id: v, k: 1), 0.5)) { try? UIImage(cgImage: cg).jpegData(compressionQuality: 0.9)?.write(to: out.appendingPathComponent("look-\(v).jpg")) } }
         curvas()
         do { let t0 = Date(); _ = Losa.shared.get(tam: 1.3, agl: 0.2, corto: 1080); log(String(format: "losa de grano: %.0f ms", Date().timeIntervalSince(t0) * 1000)) }
         sheet("ajustes", Catalog.adjust.flatMap { d in [-0.8, 0.8].map { v in ("\(d.name) \(v)", R.adjust(b, [d.id: d.bi ? v : abs(v)], 0)) } }, 10, S)

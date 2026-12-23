@@ -795,6 +795,7 @@ struct EffectPanel: View {
                     head("Tipo de película"); Chips(items: Catalog.stocks, on: val("tono")) { put("tono", $0) }
                     head("Marco"); Chips(items: Catalog.gates, on: val("marco")) { put("marco", $0) }
                 }
+                if d.kind == .vx { head("Cuadro"); Chips(items: [(0.0, "Completo"), (1.0, "4:3")], on: val("cuatro") > 0.5 ? 1.0 : 0.0) { put("cuatro", $0) } }
                 ForEach(groups, id: \.self) { g in
                     head(g)
                     ForEach(ps.filter { $0.group == g }, id: \.id) { p in
