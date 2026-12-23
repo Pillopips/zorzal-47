@@ -129,7 +129,7 @@ enum Prueba {
             _ = try? antes?.waitUntilCompleted(); return Date().timeIntervalSince(t) / 30 * 1000
         }
         var s: [String] = []
-        for (n, f) in [("nada", { _, _ in }), ("glitch", { c, _ in c.fx = [FXUse(id: "glitch")] }), ("vhs", { c, _ in c.fx = [FXUse(id: "vhs", k: 1)] }), ("filtro", { c, _ in c.filter = FilterUse(id: "v:KP4", k: 1, luz: 0.5) }), ("ajustes", { c, _ in c.adjust = ["contraste": 0.2, "h4": -0.4, "cm1": -0.05] }), ("grano 16", { c, _ in c.fx = [FXUse(id: "g16", k: 1)] }), ("grano foto", { c, _ in c.fx = [FXUse(id: "mmedio", k: 1)] }), ("35 mm", { c, _ in c.fx = [FXUse(id: "f35", k: 1)] })] as [(String, (inout Clip, inout [LayerFX]) -> Void)] { let v = mide(plan(f), R.ligero, doble: false); s.append(String(format: "%@ %.1f (cpu %.1f)", n, v, cpu)) }
+        for (n, f) in [("nada", { _, _ in }), ("glitch", { c, _ in c.fx = [FXUse(id: "glitch")] }), ("vhs", { c, _ in c.fx = [FXUse(id: "vhs", k: 1)] }), ("filtro", { c, _ in c.filter = FilterUse(id: "v:KP4", k: 1, luz: 0.5) }), ("ajustes", { c, _ in c.adjust = ["contraste": 0.2, "h4": -0.4, "cm1": -0.05] }), ("grano 16", { c, _ in c.fx = [FXUse(id: "g16", k: 1)] }), ("grano foto", { c, _ in c.fx = [FXUse(id: "mmedio", k: 1)] }), ("VX1000", { c, _ in c.fx = [FXUse(id: "vx1000", k: 1)] }), ("35 mm", { c, _ in c.fx = [FXUse(id: "f35", k: 1)] })] as [(String, (inout Clip, inout [LayerFX]) -> Void)] { let v = mide(plan(f), R.ligero, doble: false); s.append(String(format: "%@ %.1f (cpu %.1f)", n, v, cpu)) }
         log("  por separado: " + s.joined(separator: " · "))
         let a = mide(plan(todo), R.ctx, doble: false), b = mide(plan(todo), R.ligero, doble: true), c7 = mide(plan(todo, 0.7), R.ligero, doble: true), c5 = mide(plan(todo, 0.48), R.ligero, doble: true)
         return String(format: "todo junto: antes %.1f ms · ahora %.1f ms · al 70 %% %.1f ms · al 48 %% %.1f ms (cpu %.1f)", a, b, c7, c5, cpu)
@@ -137,7 +137,7 @@ enum Prueba {
 
     static func motor() async {
         let R = Renderer.shared
-        log(out.path); log("núcleos \(R.kernelCount) de \(Catalog.fx.filter { $0.kind == .simple }.count + Catalog.trans.count + 15)")
+        log(out.path); log("núcleos \(R.kernelCount) de \(Catalog.fx.filter { $0.kind == .simple }.count + Catalog.trans.count + 16)")
         let S = CGSize(width: 180, height: 320), a = small("f1.jpg", S), b = small("f2.jpg", S), full = CGSize(width: 540, height: 960), A = small("f2.jpg", full)
         func down(_ i: CIImage) -> CIImage { R.cg(i.cropped(to: CGRect(origin: .zero, size: full))).map { CIImage(cgImage: $0, options: [.colorSpace: NSNull()]).applyingFilter("CILanczosScaleTransform", parameters: ["inputScale": 1 / 3.0]) } ?? i }
         sheet("efectos", Catalog.fx.map { ($0.name, down(R.effect(A, FXUse(id: $0.id, k: $0.kind == .simple ? 0.75 : 1), 0.37))) }, 11, S)
@@ -150,6 +150,7 @@ enum Prueba {
         sheet("marcos", Catalog.marcos.flatMap { d -> [(String, CIImage)] in [(d.name, down(R.marco(A, MarcoUse(id: d.id, color: d.color), 0))), (d.name + " 3", down(R.marco(A, MarcoUse(id: d.id, color: .white, semilla: 3), 0)))] }, 7, S)
         sheet("fugas", Catalog.trans.filter { $0.cat == "Fugas" }.flatMap { d -> [(String, CIImage?)] in [0.2, 0.36, 0.5, 0.64, 0.8].map { k in ("\(d.name) \(k)", R.transitionPreview(d.id, a, b, k)) } }, 10, S)
         sheet("color", [("original", b), ("curva S", R.adjust(b, ["cm1": -0.08, "cm3": 0.08], 0)), ("rojo +", R.adjust(b, ["cr2": 0.15], 0)), ("azul", R.adjust(b, ["cb0": 0.12, "cb4": -0.12], 0)), ("lavado", R.adjust(b, ["cm0": 0.15, "cm4": -0.1], 0)), ("global", R.adjust(b, ["glT": 0.55, "glS": 0.7], 0)), ("ruedas", R.adjust(b, ["shT": 0.6, "shS": 0.6, "hiT": 0.1, "hiS": 0.6], 0)), ("ruido 80", R.adjust(b, ["limpia": 0.8], 0))], 8, S)
+        for v in ["vx1000", "vx1000t", "vx1000n"] { let g = small("f1.jpg", CGSize(width: 1080, height: 1920)); if let cg = R.cg(R.effect(g, FXUse(id: v, k: 1), 0.5)) { try? UIImage(cgImage: cg).jpegData(compressionQuality: 0.9)?.write(to: out.appendingPathComponent("look-\(v).jpg")) } }
         curvas()
         do { let t0 = Date(); _ = Losa.shared.get(tam: 1.3, agl: 0.2, corto: 1080); log(String(format: "losa de grano: %.0f ms", Date().timeIntervalSince(t0) * 1000)) }
         sheet("ajustes", Catalog.adjust.flatMap { d in [-0.8, 0.8].map { v in ("\(d.name) \(v)", R.adjust(b, [d.id: d.bi ? v : abs(v)], 0)) } }, 10, S)

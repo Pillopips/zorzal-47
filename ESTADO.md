@@ -24,6 +24,12 @@ Después: Android y navegador.
 - `EditorModel.swift` (acciones y deshacer), `TimelineView.swift`, `EditorView.swift`, `Panels.swift`, `Home.swift`, `Camera.swift`.
 - `Prueba.swift` y `Toques/`: pruebas automáticas; no van en el IPA.
 
+## Versión 0.6: look VX1000 (`Vx.metal`, en Película → Cinta)
+La Sony DCR-VX1000 de los vídeos de skate. **Solo la cámara: el usuario no quiere ojo de pez.** Referencia principal que pasó: https://www.youtube.com/watch?v=qxgdjzeaDmI (cinta en bruto); también medidas riwKMH2zbV8 y dYCtsA22Q7U.
+- Neutros medidos en la cinta (brillo: R,G,B): 24: 23,23,28 · 120: 123,117,116 · 152: 166,149,140 · 200: 217,196,177 · 232: 244,229,211. Un 5-8 % de la imagen reventada, negro en 14-21. Color con ~4 veces menos detalle en horizontal (4:1:1); luz con ~1,5 veces más filo en vertical.
+- Verdes a dorado, azules a lavanda, negros granate. Tres ajustes (día, atardecer, noche) y 11 controles.
+- Las subidas ampliadas con IA sirven para el color, no para la textura: borran ruido y entrelazado.
+
 ## Versión 0.5 (fallos y peticiones tras probar la 0.4)
 - **Recortar clips**: el borde se enseña con filtros y efectos (`Player.showEdge`), las miniaturas van clavadas al original, el cabezal ya no salta al soltar y un clip con curva se corta sin cambiar la velocidad del resto (`SpeedMap.trim`). `rebuild` vuelve siempre a `player.time`.
 - **Lo que va encima de un clip** (textos, capas, subtítulos) sigue pegado al mismo momento del vídeo al recortar o cambiar la velocidad (`EditorModel.anchored`).

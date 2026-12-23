@@ -48,7 +48,7 @@ final class Renderer {
         ligero = CIContext(mtlDevice: device, options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull(), .workingFormat: CIFormat.BGRA8, .cacheIntermediates: false, .name: "pips.ligero"])
         photos.countLimit = 24
         if let url = Bundle.main.url(forResource: "default", withExtension: "metallib"), let data = try? Data(contentsOf: url) {
-            let names = Catalog.fx.filter { $0.kind == .simple }.map { "fx_" + $0.id } + Catalog.trans.map { "tr_" + $0.id } + ["ajuste", "croma", "mascara", "silueta", "contorno", "cine", "grano_pro", "grano_med", "color_tonos", "marco", "ventanilla", "cinta_vhs", "minidv", "curvas", "limpia"]
+            let names = Catalog.fx.filter { $0.kind == .simple }.map { "fx_" + $0.id } + Catalog.trans.map { "tr_" + $0.id } + ["ajuste", "croma", "mascara", "silueta", "contorno", "cine", "grano_pro", "grano_med", "color_tonos", "marco", "ventanilla", "cinta_vhs", "minidv", "curvas", "limpia", "vx"]
             for n in names {
                 do { kernels[n] = try CIKernel(functionName: n, fromMetalLibraryData: data) } catch { print("KERNEL-FALLA \(n): \(error)") }
             }
@@ -242,6 +242,9 @@ final class Renderer {
             return run("cinta_vhs", e, [o, o, sz, t, q(k, v("def"), v("sang"), v("halo")), q(v("ruido"), v("wob"), v("seg"), v("cab")), q(v("perd"), v("color"), v("lin"), v("ent"))]) ?? i
         case .dv:
             return run("minidv", e, [o, o, sz, t, q(k, v("blo"), v("nit"), v("color")), zero, zero]) ?? i
+        case .vx:
+            let b = v("est") > 0.01 ? blurred(o, side * 0.004) : o
+            return run("vx", e, [o, b, sz, t, q(k, v("expo"), v("cal"), v("sat")), q(v("def"), v("nit"), v("sang"), v("ruido")), q(v("blo"), v("est"), v("ent"), v("neg"))]) ?? i
         case .film:
             let glow = v("hal") > 0.01 || v("bloom") > 0.01
             let b = glow ? blurred(o, side * 0.022) : o

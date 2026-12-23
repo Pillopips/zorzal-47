@@ -1,7 +1,7 @@
 import Foundation
 
 struct FXDef: Identifiable {
-    enum Kind { case simple, film, grain, medido, tape, dv }
+    enum Kind { case simple, film, grain, medido, tape, dv, vx }
     let id: String; let name: String; let cat: String
     var blur = false
     var kind = Kind.simple
@@ -23,10 +23,14 @@ enum Catalog {
         .init(id: "wob", name: "Inestable", hi: 1.5, group: "Cinta"), .init(id: "seg", name: "Seguimiento", group: "Cinta"), .init(id: "cab", name: "Cabezal", group: "Cinta"), .init(id: "perd", name: "Pérdidas", group: "Cinta"),
         .init(id: "lin", name: "Líneas", group: "Pantalla"), .init(id: "ent", name: "Entrelazado", group: "Pantalla")]
     static let dvParams: [FXParam] = [.init(id: "blo", name: "Compresión", group: "Vídeo digital"), .init(id: "nit", name: "Nitidez dura", group: "Vídeo digital"), .init(id: "color", name: "Desgaste", group: "Vídeo digital")]
+    static let vxParams: [FXParam] = [
+        .init(id: "expo", name: "Exposición", group: "Cámara"), .init(id: "cal", name: "Calidez", hi: 2, group: "Cámara"), .init(id: "sat", name: "Color Sony", hi: 1.6, group: "Cámara"), .init(id: "neg", name: "Negros lavados", group: "Cámara"),
+        .init(id: "def", name: "Definición", group: "Vídeo"), .init(id: "nit", name: "Realce", hi: 1.6, group: "Vídeo"), .init(id: "sang", name: "Sangrado", hi: 1.6, group: "Vídeo"), .init(id: "ent", name: "Entrelazado", group: "Vídeo"),
+        .init(id: "ruido", name: "Ruido", hi: 1.5, group: "Vídeo"), .init(id: "blo", name: "Compresión", hi: 1.5, group: "Vídeo"), .init(id: "est", name: "Estela de luces", group: "Vídeo")]
     static let medidoParams: [FXParam] = [
         .init(id: "gran", name: "Cantidad", hi: 0.8, group: "Grano"), .init(id: "tam", name: "Tamaño", lo: 0.6, hi: 3, group: "Grano"), .init(id: "cro", name: "Color", group: "Grano"), .init(id: "agl", name: "Aglomerado", group: "Grano"), .init(id: "integ", name: "Integración", group: "Grano"),
         .init(id: "gs", name: "En sombras", hi: 1.5, group: "Grano"), .init(id: "gm", name: "En medios", hi: 1.5, group: "Grano"), .init(id: "gh", name: "En luces", hi: 1.5, group: "Grano"), .init(id: "fps", name: "Cadencia", lo: 6, hi: 30, group: "Grano")]
-    static func params(_ d: FXDef) -> [FXParam] { switch d.kind { case .film: return filmParams; case .grain: return grainParams; case .medido: return medidoParams; case .tape: return tapeParams; case .dv: return dvParams; case .simple: return [] } }
+    static func params(_ d: FXDef) -> [FXParam] { switch d.kind { case .film: return filmParams; case .grain: return grainParams; case .medido: return medidoParams; case .tape: return tapeParams; case .dv: return dvParams; case .vx: return vxParams; case .simple: return [] } }
     /// Tipo de película (respuesta de color) y ventanilla
     static let stocks: [(Double, String)] = [(0, "Neutra"), (1, "Luz día"), (2, "Tungsteno"), (3, "Diapositiva"), (4, "Desvaída"), (5, "Blanco y negro")]
     static let gates: [(Double, String)] = [(0, "Sin marco"), (4, "35 mm"), (3, "16 mm"), (1, "Super 8"), (2, "8 mm")]
@@ -39,6 +43,9 @@ enum Catalog {
     }
     private static func tape(_ id: String, _ name: String, _ a: [Double]) -> FXDef {
         FXDef(id: id, name: name, cat: "Cinta", kind: .tape, v: Dictionary(uniqueKeysWithValues: zip(["def", "sang", "halo", "ruido", "wob", "seg", "cab", "perd", "color", "lin", "ent"], a)))
+    }
+    private static func vx(_ id: String, _ name: String, _ a: [Double]) -> FXDef {
+        FXDef(id: id, name: name, cat: "Cinta", kind: .vx, v: Dictionary(uniqueKeysWithValues: zip(["expo", "cal", "sat", "def", "nit", "sang", "ruido", "blo", "est", "ent", "neg"], a)))
     }
     private static func medido(_ id: String, _ name: String, _ gran: Double, _ tam: Double, _ cro: Double, _ agl: Double) -> FXDef { FXDef(id: id, name: name, cat: "Grano", kind: .medido, v: ["gran": gran, "tam": tam, "cro": cro, "agl": agl, "integ": 0.65, "gs": 1, "gm": 1, "gh": 1, "fps": 24]) }
     private static func grain(_ id: String, _ name: String, _ v: [String: Double]) -> FXDef { FXDef(id: id, name: name, cat: "Grano", kind: .grain, v: v) }
@@ -56,6 +63,11 @@ enum Catalog {
         film("caduca", "Bobina caducada", 4, suav: 0.45, hal: 0.3, temb: 0.6, parp: 0.5, suc: 0.7, ray: 0.5, vin: 0.45, desg: 0.5, bloom: 0.2, g(0.75, 2.7, 0.6, 0.4, 18)),
         film("mudo", "Cine mudo", 5, suav: 0.55, hal: 0, temb: 0.9, parp: 0.9, suc: 0.9, ray: 0.8, vin: 0.8, bloom: 0.2, marco: 4, g(0.8, 2.7, 0.6, 0, 16)),
 
+        // Medidos en cintas en bruto de la Sony DCR-VX1000
+        //                               expo  cal   color defin realc sang  ruido compr estel entre negro
+        vx("vx1000", "VX1000",          [0.30, 0.85, 1.00, 0.50, 0.80, 0.80, 0.35, 0.50, 0.15, 0.30, 0.30]),
+        vx("vx1000t", "VX1000 atardecer", [0.38, 1.50, 1.25, 0.50, 0.80, 0.80, 0.35, 0.50, 0.20, 0.30, 0.45]),
+        vx("vx1000n", "VX1000 noche",   [0.35, 0.55, 0.85, 0.45, 0.70, 0.90, 0.80, 0.70, 0.60, 0.30, 0.05]),
         //                              def   sang  halo  ruido inest segui cabez pérd  desg  lín   entr
         tape("vhslimpio", "VHS limpio", [0.55, 0.52, 0.55, 0.10, 0.10, 0.00, 0.00, 0.00, 0.32, 0.10, 0.30]),
         tape("vhs", "VHS",             [0.45, 0.50, 0.45, 0.45, 0.45, 0.00, 0.55, 0.25, 0.35, 0.30, 0.60]),

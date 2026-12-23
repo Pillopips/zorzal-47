@@ -35,7 +35,7 @@ final class Toques: XCTestCase {
         toca("Super 8"); sleep(4); foto("b2-super8")
         toca("Controles"); sleep(2); foto("b3-controles")
         p(0.5, 0.88).press(forDuration: 0.05, thenDragTo: p(0.5, 0.62)); sleep(1); foto("b4-controles2")
-        toca("Volver"); sleep(1); toca("Cinta"); sleep(5); toca("VHS"); sleep(4); foto("b5-vhs"); toca("Grano"); sleep(4); foto("b6-grano")
+        toca("Volver"); sleep(1); toca("Cinta"); sleep(5); toca("VX1000"); sleep(3); foto("b5-vx1000"); toca("Controles"); sleep(2); foto("b5-vx1000-controles"); toca("Volver"); sleep(1); toca("VHS"); sleep(4); foto("b5-vhs"); toca("Grano"); sleep(4); foto("b6-grano")
         toca("Hecho"); sleep(1); foto("b7-listo"); XCTAssertEqual(app.state, .runningForeground)
     }
     /// Busca un botón de la barra de abajo deslizándola
