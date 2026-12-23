@@ -7,12 +7,28 @@ Después: Android y navegador.
 - IPA (enlace fijo): https://github.com/Pillopips/zorzal-47/releases/download/ultima/zorzal.ipa
 - Se instala con Sideloadly. iOS 17 o posterior.
 
-## Pendiente para la siguiente versión (pedido por el usuario)
+## Plan: 0.8 (aprobado por el usuario: «me gusta todo»)
 - **Versión dentro de la app.** Hoy no sale en ningún sitio. En la pantalla de Proyectos (`ProjectsView`, `Home.swift`):
   - Número de versión instalada, en pequeño junto al título (`CFBundleShortVersionString`).
   - Al tocarlo, novedades: qué cambia en cada versión, en lenguaje llano (empezar por 0.5, 0.6, 0.7 y 0.7.1, que están más abajo).
   - Aviso si hay una más nueva, con botón directo al IPA. Se puede comparar con el nombre del release: `https://api.github.com/repos/Pillopips/zorzal-47/releases/tags/ultima`, sin cuenta ni clave. Sin conexión no debe molestar ni retrasar el arranque.
   - Comparar por números, no como texto (0.10 es mayor que 0.9).
+
+- **Copia de seguridad de los proyectos** (lo primero). Hoy no se pueden sacar de la app: si se borra o falla una reinstalación, se pierden. Exportar e importar un proyecto o todos, con sus vídeos, desde Archivos/iCloud Drive (usar `Archivos.elegir`, no `.fileImporter`). Avisar del tamaño antes.
+- **Guardar looks completos**: filtro + película/cinta + grano + ajustes con un nombre, y ponerlo de un toque en un clip o en todos. Hoy solo se guardan los de «Ajustar» (`ajustes.json`).
+- **Cámara lenta fluida**: inventar los fotogramas que faltan. Graba mucho a 30. Probarla con trucos de skate (la tabla girando rápido puede deformarse); entra solo si queda bien, y con opción de quitarla.
+
+## Plan: 0.9 (aprobado)
+- **Sonido VX1000**, a juego con el look. Es factible: hay un micro comercial que lo imita con cuatro cápsulas y un procesador que copia el filtro de frecuencias y la compresión de la cámara (la parte del procesador es lo que se puede hacer en la app; la posición de las cápsulas, no).
+  - Estudiarlo como la imagen: medir el sonido de cintas reales (los originales de archive.org de más abajo y los vídeos de varios filmers), comparar con audio de iPhone de skate y ajustar a eso, no de memoria. Rodar, golpe de tabla, grind y ambiente por separado.
+  - Partes: filtro de frecuencias, compresión con su bombeo, 32 kHz y 12 bits, ruido de fondo y saturación en los golpes. Que lo que suene fuerte y limpio sea el golpe y las ruedas.
+  - Va en `Media.swift`, junto a los efectos de voz (ya procesan el audio del clip entero). Control de intensidad y botón aparte: no ponerlo solo al elegir el look, preguntarlo o que sea un interruptor en el panel del VX1000.
+  - Enseñarle ejemplos de antes/después para que los oiga antes de aplicarlo.
+- **Estabilizar** (recorta un poco los bordes): intensidad regulable. Cuidado con el ojo de pez: estabilizar antes de la lente.
+- **Ordenar los botones de un clip** (son 29): los más usados delante y el resto agrupado. Preguntarle cuáles usa más.
+
+No hacer sin que lo pida: más efectos, más stickers ni plantillas.
+Sigue sin confirmar en su iPhone: subtítulos automáticos, grabar voz, cámara de la app y fluidez con varios efectos. Va a montar un vídeo entero y apuntar lo que le frene.
 
 ## Cómo se trabaja
 - Español, corto, sin jerga. Nunca soluciones de pago. Dar siempre los enlaces.
