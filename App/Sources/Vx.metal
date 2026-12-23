@@ -24,6 +24,8 @@ extern "C" float4 vx_ccd(S s, S b, float2 sz, float4 a, float neg, float que, fl
     x *= mix(float3(1.0), gan, az0 * (1.0 - 0.72 * ci) * mix(0.10, 1.0, ss(-0.45, 0.20, fr)));
     // Bajo farolas o sol bajo solo se templa un poco, y en arena nada: ahí el tono cálido es lo que se busca
     x *= mix(float3(1.0), gan, 0.42 * ss(0.10, 0.50, (su.r - su.b) / su.r) * (1.0 - ss(0.7, 1.05, a.y)) * (1.0 - ci) * ss(0.30, -0.10, fr));
+    // Al anochecer el móvil ilumina el cielo; este sensor, expuesto para la farola, lo dejaba oscuro y grisáceo
+    float noc = ss(0.42, 0.18, lum(x)) * ss(0.10, 0.26, (su.r - su.b) / su.r) * arr * ss(0.10, 0.70, fr); x = mix(x, mix(float3(lum(x)) * float3(0.92, 0.95, 1.45), x, 0.42) * 0.36, noc);
     // La camiseta blanca a la sombra no puede quedar lila
     float mg = max(min(x.r, x.b) - x.g, 0.0); x.g += mg * 0.85 * (1.0 - ss(0.25, 0.55, mg / max(max(x.r, x.b), 0.004)));
     // 1. Deshacer el revelado del móvil: abre las luces que tenía comprimidas y separa sol y sombra por zonas
@@ -39,7 +41,7 @@ extern "C" float4 vx_ccd(S s, S b, float2 sz, float4 a, float neg, float que, fl
     // 4. Balance fijo, sin el equilibrado del móvil: el gris de la sombra queda gris y el sol va de casi blanco (0) a arena (1). El azul de verdad no se toca
     // Sombra azulada y cielo pálido se parecen en tono; los separa el brillo
     float bl = clamp((x.b - x.r) / max(x.b, 0.004), 0.0, 1.0), cl = ss(0.10, 0.24, lum(x)), az1 = mix(max(ss(0.42, 0.66, bl), cl * ss(0.14, 0.44, bl)), ci, az0), gz = bl * (1.0 - az1) * (1.0 + 2.0 * az0); x = mix(x, float3(lum(x)) * float3(0.99, 0.985, 1.03), clamp(max(gz * 2.4, so * 0.80), 0.0, 0.88));
-    x *= mix(float3(1.0), float3(1.02, 0.965, 1.02), az1 * cl * min(a.z, 1.0));
+    x *= mix(float3(1.0), float3(1.05, 0.875, 1.06), az1 * ss(0.15, 0.75, fr) * cl * min(a.z, 1.0));
     float sol = ss(0.05, 0.30, lum(x)); float3 luz = mix(float3(1.25, 0.925, 0.47), float3(1.10, 0.960, 0.72), ss(0.60, 1.20, lum(x)));
     x *= mix(float3(1.0), mix(float3(1.01, 1.0, 0.94), luz, sol), a.y * (1.0 - mix(0.9, 0.45, ss(0.7, 1.15, a.y)) * az1) * (1.0 - 0.85 * so)); x = max(x, 0.0);
     // 5. Exposición, codo y recorte de cada CCD por su cuenta: primero se llenan rojo y verde, el azul llega tarde, y por eso los blancos pasan por crema
