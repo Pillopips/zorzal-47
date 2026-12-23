@@ -22,8 +22,8 @@ extern "C" float4 vx_ccd(S s, S b, float2 sz, float4 a, float neg, float que, D 
     // Sombra azulada y cielo pálido se parecen en tono; los separa el brillo
     float bl = clamp((x.b - x.r) / max(x.b, 0.004), 0.0, 1.0), cl = ss(0.10, 0.24, lum(x)), az1 = max(ss(0.42, 0.66, bl), cl * ss(0.20, 0.36, bl)), gz = bl * (1.0 - az1); x = mix(x, float3(lum(x)) * float3(0.99, 0.985, 1.03), clamp(gz * 2.4, 0.0, 0.85));
     x *= mix(float3(1.0), float3(1.04, 0.905, 1.03), az1 * cl * min(a.z, 1.0));
-    float sol = ss(0.05, 0.30, lum(x)); float3 luz = mix(float3(1.24, 0.950, 0.47), float3(1.10, 0.970, 0.72), ss(0.60, 1.20, lum(x)));
-    x *= mix(float3(1.0), mix(float3(1.01, 1.0, 0.94), luz, sol), a.y * (1.0 - 0.9 * az1)); x = max(x, 0.0);
+    float sol = ss(0.05, 0.30, lum(x)); float3 luz = mix(float3(1.25, 0.925, 0.47), float3(1.10, 0.960, 0.72), ss(0.60, 1.20, lum(x)));
+    x *= mix(float3(1.0), mix(float3(1.01, 1.0, 0.94), luz, sol), a.y * (1.0 - mix(0.9, 0.45, ss(0.7, 1.15, a.y)) * az1)); x = max(x, 0.0);
     // 5. Exposición, codo y recorte de cada CCD por su cuenta: primero se llenan rojo y verde, el azul llega tarde, y por eso los blancos pasan por crema
     x *= exp2(a.x * 2.0); float3 pre = x; float co = mix(0.30, 0.62, que); x = min(x, co) + (1.0 - co) * (1.0 - exp(-max(x - co, 0.0) * mix(1.05, 2.1, que))); x = mix(x * 1.03, float3(1.0), que * ss(1.05, 1.60, lum(pre)));
     // 6. Gamma de vídeo y pedestal

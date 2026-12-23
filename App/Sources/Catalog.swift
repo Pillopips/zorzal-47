@@ -24,7 +24,7 @@ enum Catalog {
         .init(id: "lin", name: "Líneas", group: "Pantalla"), .init(id: "ent", name: "Entrelazado", group: "Pantalla")]
     static let dvParams: [FXParam] = [.init(id: "blo", name: "Compresión", group: "Vídeo digital"), .init(id: "nit", name: "Nitidez dura", group: "Vídeo digital"), .init(id: "color", name: "Desgaste", group: "Vídeo digital")]
     static let vxParams: [FXParam] = [
-        .init(id: "expo", name: "Exposición", group: "Cámara"), .init(id: "quem", name: "Quemado", group: "Cámara"), .init(id: "duro", name: "Sol duro", group: "Cámara"), .init(id: "cal", name: "Calidez", hi: 2, group: "Cámara"), .init(id: "sat", name: "Color Sony", hi: 1.6, group: "Cámara"), .init(id: "neg", name: "Negros lavados", group: "Cámara"),
+        .init(id: "expo", name: "Exposición", group: "Cámara"), .init(id: "quem", name: "Quemado", group: "Cámara"), .init(id: "duro", name: "Sol duro", group: "Cámara"), .init(id: "cal", name: "Calidez", hi: 1.5, group: "Cámara"), .init(id: "sat", name: "Color Sony", hi: 1.6, group: "Cámara"), .init(id: "neg", name: "Negros lavados", group: "Cámara"),
         .init(id: "ojo", name: "Ojo de pez", group: "Lente"), .init(id: "esq", name: "Esquinas negras", group: "Lente"),
         .init(id: "def", name: "Definición", group: "Cinta"), .init(id: "nit", name: "Realce", hi: 1.6, group: "Cinta"), .init(id: "sang", name: "Sangrado", hi: 1.6, group: "Cinta"), .init(id: "ent", name: "Entrelazado", group: "Cinta"),
         .init(id: "ruido", name: "Ruido", hi: 1.5, group: "Cinta"), .init(id: "blo", name: "Compresión", hi: 1.5, group: "Cinta"), .init(id: "est", name: "Estela de luces", group: "Cinta")]
@@ -69,8 +69,8 @@ enum Catalog {
         vx("vx1000", "VX1000",              [0.24, 0.45, 0.45, 0.42, 1.00, 0.20, 0.28, 0.45, 0.80, 0.15, 0.80, 0.35, 0.60]),
         vx("vx1000f", "VX1000 ojo de pez",  [0.24, 0.45, 0.45, 0.42, 1.00, 0.20, 0.28, 0.45, 0.80, 0.15, 0.80, 0.35, 0.60, 0.60, 0.60]),
         vx("vx1000c", "VX1000 4:3",         [0.24, 0.45, 0.45, 0.42, 1.00, 0.20, 0.28, 0.45, 0.80, 0.15, 0.80, 0.35, 0.60, 0.60, 0.70, 1.00]),
-        vx("vx1000a", "VX1000 arena",       [0.24, 0.45, 0.45, 1.50, 1.00, 0.20, 0.28, 0.45, 0.80, 0.15, 0.80, 0.35, 0.60]),
-        vx("vx1000t", "VX1000 atardecer",   [0.05, 0.55, 0.45, 1.30, 1.15, 0.20, 0.28, 0.45, 0.80, 0.18, 0.80, 0.45, 0.60]),
+        vx("vx1000a", "VX1000 arena",       [0.24, 0.45, 0.45, 1.15, 1.00, 0.20, 0.28, 0.45, 0.80, 0.15, 0.80, 0.35, 0.60]),
+        vx("vx1000t", "VX1000 atardecer",   [0.05, 0.55, 0.45, 1.10, 1.15, 0.20, 0.28, 0.45, 0.80, 0.18, 0.80, 0.45, 0.60]),
         vx("vx1000n", "VX1000 noche",       [0.12, 0.55, 0.25, 0.50, 0.90, 0.05, 0.35, 0.45, 0.80, 0.80, 0.70, 0.50, 0.60]),
         //                              def   sang  halo  ruido inest segui cabez pérd  desg  lín   entr
         tape("vhslimpio", "VHS limpio", [0.55, 0.52, 0.55, 0.10, 0.10, 0.00, 0.00, 0.00, 0.32, 0.10, 0.30]),

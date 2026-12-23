@@ -35,7 +35,7 @@ La Sony DCR-VX1000 de los vídeos de skate. **Solo la cámara: el usuario no qui
 - **Cómo juzgarlo:** siempre cara a cara con fotogramas reales al mismo tamaño, nunca en miniatura ni solo con números, y con fotos de verdad (Wikimedia Commons: skate a pleno sol, contraluz y noche).
 - **Tercera versión, la que lleva la 0.7.** Simula el recorrido de la luz en luz lineal: deshacer el revelado del móvil, lente, prisma y tres CCD, balance fijo, codo y recorte por canal, gamma, detalle con corte (lo flojo se alisa, solo los bordes tienen filo) y cinta DV.
   - Respuestas del usuario al estudio: no está al 100 % convencido pero «no está mal»; menos quemado y con control para quitarlo (`quem`, «Quemado», 0 guarda las luces); arena como look aparte.
-  - El tono crema/arena es balance de blancos del filmer, no de la cámara (lo dijo el usuario y se ve al comparar crews). De serie `cal` 0,42; arena 1,5.
+  - El tono crema/arena es balance de blancos del filmer, no de la cámara (lo dijo el usuario y se ve al comparar crews). De serie `cal` 0,42; arena 1,15 (con 1,5 se va a mostaza).
   - Él graba a 60 y sube a 30, como la mayoría de esos vídeos: el look se juzga a 30.
   - Medido en: GX1000 (cgiFHll1tBk, QL-vzHC-CoQ), TRY HARD (3KoUcq-Hx-4), Nueva York (Iyqf8v2-B70), Vigo en bruto (dYCtsA22Q7U). Sol neutro 247/234/201, sombra 119/117/118, cielo 143/167/215, árbol al sol 151/137/83.
   - **Probar siempre en movimiento**, no solo en fotos: el cielo azul pálido se volvía beige al girar la cámara porque se confundía con la sombra azulada (los separa el brillo). Clip de prueba: `examples/03_skateboarder.mp4` de facebookresearch/EdgeTAM.
