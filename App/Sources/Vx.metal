@@ -20,19 +20,19 @@ static float3 vxCcd(float3 x, float e, float w, float c) {
 }
 /// Lente tipo Century: el gran angular del móvil endereza las líneas; aquí se vuelve a proyectar como un ojo de pez de verdad (radio = ángulo),
 /// con el círculo de la lente asomando en las esquinas, algo de color en el borde y menos nitidez hacia fuera
-extern "C" float4 century(S s, float2 sz, float k, D d) {
+extern "C" float4 century(S s, float2 sz, float k, float esq, D d) {
     float2 uv = uvOf(d, sz), a = float2(sz.x / sz.y, 1.0), p = (uv - 0.5) * a; float D2 = 0.5 * length(a), R = length(p) / D2, an = mix(0.25, 1.13, k);
     float2 n = p / max(length(p), 1e-5); float r = tan(R * an) / tan(an) * D2, ca = 0.006 * k * R * R; float4 o = float4(0.0); float bo = 0.0035 * k * ss(0.55, 1.0, R);
     for (int i = 0; i < 6; i++) {
         float g = float(i) * 2.39996, q = sqrt((float(i) + 0.5) / 6.0) * bo; float2 e = float2(cos(g), sin(g)) * q;
         o += float4(at(s, (n * r * (1.0 + ca) + e) / a + 0.5, sz).r, at(s, (n * r + e) / a + 0.5, sz).g, at(s, (n * r * (1.0 - ca) + e) / a + 0.5, sz).ba);
     }
-    o /= 6.0; float Rc = mix(1.25, 0.925, ss(0.0, 0.6, k));
-    o.rgb *= (1.0 - 0.45 * k * ss(0.62, 0.98, R)) * ss(Rc + 0.012, Rc - 0.045, R); o.rgb += float3(0.012, 0.008, 0.020) * o.a * ss(Rc - 0.03, Rc + 0.02, R);
+    o /= 6.0; float Rc = mix(1.07, 0.915, esq) + 0.2 * (1.0 - ss(0.0, 0.08, esq));
+    o.rgb *= (1.0 - 0.45 * max(k, esq) * ss(0.62, 0.98, R)) * ss(Rc + 0.012, Rc - 0.045, R); o.rgb += float3(0.012, 0.008, 0.020) * o.a * ss(Rc - 0.03, Rc + 0.02, R);
     return o;
 }
 /// Dónde hay luz que satura el sensor. s llega desenfocada, así solo queda el corazón de cada foco
-extern "C" float4 vx_luz(S s, float2 sz, float corte, D d) { float3 c = at(s, uvOf(d, sz), sz).rgb; return float4(float3(ss(corte, corte + 0.03, min(c.r, min(c.g, c.b)))), 1.0); }
+extern "C" float4 vx_luz(S s, float2 sz, float corte, D d) { float3 c = at(s, uvOf(d, sz), sz).rgb; return float4(float3(ss(corte, corte + 0.012, min(c.r, min(c.g, c.b)))), 1.0); }
 /// a: intensidad, exposición, calidez, color · g: definición, realce, sangrado, ruido · h: compresión, estela, entrelazado, negros
 extern "C" float4 vx(S s, S b, float2 sz, float t, float4 a, float4 g, float4 h, D d) {
     float2 uv = uvOf(d, sz); float ar = sz.x / sz.y, f = floor(t * 30.0 + 0.001);

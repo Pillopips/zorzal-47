@@ -243,9 +243,9 @@ final class Renderer {
         case .dv:
             return run("minidv", e, [o, o, sz, t, q(k, v("blo"), v("nit"), v("color")), zero, zero]) ?? i
         case .vx:
-            if v("ojo") > 0.01 { o = run("century", e, [o, sz, v("ojo")]) ?? o }
+            if v("ojo") > 0.01 || v("esq") > 0.01 { o = run("century", e, [o, sz, v("ojo"), v("esq")]) ?? o }
             var b = CIImage(color: .black).cropped(to: CGRect(x: 0, y: 0, width: e.width, height: 1))
-            if v("est") > 0.01, let l = run("vx_luz", e, [blurred(o, side * 0.012), sz, 0.97 - 0.2 * v("est")]) {
+            if v("est") > 0.01, let l = run("vx_luz", e, [blurred(o, side * 0.012), sz, 0.985 - 0.25 * max(0, v("est") - 0.4)]) {
                 let c = l.applyingFilter("CIColumnAverage", parameters: ["inputExtent": CIVector(cgRect: e)]); b = c.transformed(by: .init(translationX: -c.extent.minX, y: -c.extent.minY))
             }
             return run2("vx", e, b, [o, b, sz, t, q(k, v("expo"), v("cal"), v("sat")), q(v("def"), v("nit"), v("sang"), v("ruido")), q(v("blo"), v("est"), v("ent"), v("neg"))]) ?? i
