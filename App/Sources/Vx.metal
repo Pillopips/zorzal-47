@@ -4,30 +4,35 @@
 
 static float3 vxYIQ(float3 c) { return float3(dot(c, float3(0.299, 0.587, 0.114)), dot(c, float3(0.596, -0.274, -0.322)), dot(c, float3(0.211, -0.523, 0.312))); }
 static float3 vxRGB(float3 c) { return float3(c.x + 0.956 * c.y + 0.621 * c.z, c.x - 0.272 * c.y - 0.647 * c.z, c.x - 1.106 * c.y + 1.703 * c.z); }
-/// Primero deja de parecer un móvil y pasa a ser aquel sensor. b: la escena muy desenfocada
+/// De la luz al sensor, en luz lineal y en el orden de la cámara. b: la escena muy desenfocada
 /// a: exposición, calidez, color, sol duro · neg: negros lavados
 extern "C" float4 vx_ccd(S s, S b, float2 sz, float4 a, float neg, D d) {
-    float2 uv = uvOf(d, sz); float4 o = at(s, uv, sz); float3 x = max(o.rgb, 0.0);
-    // El móvil aplana luces y sombras por zonas: se deshace. Lo que daba el sol se quema y lo que está a la sombra se cierra
-    float ba = mix(lum(at(b, uv, sz).rgb), lum(x), 0.55); x *= exp2(a.w * 2.6 * (min(ba, 0.80) - 0.42) + a.x * 1.1);
-    float l = lum(x); x = mix(x, x * x * (3.0 - 2.0 * min(x, 1.0)), 0.24);
-    // Tinta de cada familia: verdes a oro, azules a lavanda, rojos y pieles a melocotón
-    // El gris azulado del móvil (asfalto, hormigón a la sombra) aquí no existe: solo el azul de verdad sigue azul
-    float fr = max(x.b - x.r, 0.0), fq = min(fr, 0.09 * ss(0.0, 0.3, l)) * a.y * (1.0 - ss(0.16, 0.34, fr)); x += float3(0.55, 0.05, -0.75) * fq;
-    float ve = max(x.g - max(x.r, x.b), 0.0), am = max(min(x.r, x.g) - x.b, 0.0), az = max(x.b - max(x.r, x.g), 0.0), ro = max(x.r - max(x.g, x.b), 0.0);
-    x += (float3(1.15, 0.02, -0.12) * ve * (0.25 + 0.75 * ss(0.12, 0.50, l)) + mix(float3(0.10, -0.05, -0.04), float3(0.02, -0.07, 0.30), ss(0.45, 0.85, l)) * am + float3(0.30, 0.05, -0.04) * az + float3(0.05, -0.04, 0.02) * ro) * a.z;
-    l = lum(x); x = max(mix(float3(l), x, 1.0 + 0.22 * a.z), 0.0);
-    // Luces cálidas, sombras granate
-    x *= mix(float3(1.0), float3(1.130, 0.962, 0.835), a.y * ss(0.06, 0.55, l));
-    float os = 1.0 - clamp(l, 0.0, 1.0); x += float3(0.016, -0.010, 0.012) * a.y * ss(0.05, 0.30, l) * ss(0.75, 0.40, l); x += (float3(0.036, -0.014, 0.030) * (0.4 + 0.6 * a.y) + 0.03 * neg) * os * os * os * os;
-    // Cada canal se corta en seco por su cuenta: del melocotón al amarillo y de ahí al blanco
-    float3 k = max(x - 0.82, 0.0); x = min(x, 0.82) + 0.18 * (1.0 - exp(-k * 5.0)); float q = ss(1.10, 1.70, l); return float4(mix(x, float3(1.0), q) * o.a, o.a);
+    float2 uv = uvOf(d, sz); float4 o = at(s, uv, sz); float3 x = pow(clamp(o.rgb, 0.0, 1.0), float3(2.2)), w = pow(clamp(at(b, uv, sz).rgb, 0.0, 1.0), float3(2.2));
+    // 1. Deshacer el revelado del móvil: abre las luces que tenía comprimidas y separa sol y sombra por zonas
+    // El cielo azul no se empuja: con el sol detrás, esta cámara lo daba azul cobalto
+    float l = lum(x), z = pow(mix(lum(w), l, 0.45), 0.4545), cz = ss(0.28, 0.62, (x.b - x.r) / max(x.b, 0.004)), em = a.w * 3.5 * (min(z, 0.88) - 0.49);
+    x *= (1.0 + 1.6 * a.w * l * l * (1.0 - cz)) * exp2(mix(em, min(em, 0.0) - 0.45 * a.w * ss(0.3, 0.6, z), cz));
+    // 2. Lente de los noventa: un poco de luz perdida que levanta las sombras cuando hay mucho cielo
+    x += w * 0.012 + 0.0015;
+    // 3. Prisma y tres CCD: rojos hacia naranja, verdes hacia oliva
+    float3 m = float3(dot(x, float3(1.30, -0.24, -0.06)), dot(x, float3(-0.02, 1.06, -0.04)), dot(x, float3(-0.03, -0.20, 1.23))); x = max(mix(float3(lum(x)), m, a.z), 0.0);
+    float ve = max(x.g - max(x.r, x.b), 0.0), am = max(min(x.r, x.g) - x.b, 0.0), az = max(x.b - max(x.r, x.g), 0.0);
+    x += (float3(0.95, -0.10, 0.36) * ve + float3(0.0, -0.04, 0.12) * am + float3(0.17, -0.09, 0.04) * az) * min(a.z, 1.0);
+    // 4. Balance fijo, sin el equilibrado del móvil: el gris de la sombra queda gris y el sol va de casi blanco (0) a arena (1). El azul de verdad no se toca
+    float bl = clamp((x.b - x.r) / max(x.b, 0.004), 0.0, 1.0), az1 = ss(0.42, 0.66, bl), gz = bl * (1.0 - az1); x = mix(x, float3(lum(x)) * float3(0.99, 0.985, 1.03), clamp(gz * 2.4, 0.0, 0.85));
+    float sol = ss(0.05, 0.30, lum(x)); float3 luz = mix(float3(1.24, 0.950, 0.47), float3(1.10, 0.970, 0.72), ss(0.60, 1.20, lum(x)));
+    x *= mix(float3(1.0), mix(float3(1.01, 1.0, 0.94), luz, sol), a.y * (1.0 - 0.9 * az1)); x = max(x, 0.0);
+    // 5. Exposición, codo y recorte de cada CCD por su cuenta: primero se llenan rojo y verde, el azul llega tarde, y por eso los blancos pasan por crema
+    x *= exp2(a.x * 2.0); float3 pre = x; x = min(x, 0.62) + 0.38 * (1.0 - exp(-max(x - 0.62, 0.0) * 2.1)); x = mix(x * 1.03, float3(1.0), ss(1.05, 1.60, lum(pre)));
+    // 6. Gamma de vídeo y pedestal
+    x = pow(clamp(x, 0.0, 1.0), float3(0.4545)); x = mix(x, x * x * (3.0 - 2.0 * x), 0.22); x = x * (0.955 - 0.05 * neg) + 0.035 + 0.05 * neg;
+    return float4(x * o.a, o.a);
 }
 /// Lente tipo Century: el gran angular del móvil endereza las líneas; aquí se vuelve a proyectar como un ojo de pez de verdad (radio = ángulo),
 /// con el círculo de la lente asomando en las esquinas, algo de color en el borde y menos nitidez hacia fuera
 extern "C" float4 century(S s, float2 sz, float k, float esq, D d) {
     float2 uv = uvOf(d, sz), a = float2(sz.x / sz.y, 1.0), p = (uv - 0.5) * a; float D2 = 0.5 * length(a), R = length(p) / D2, an = mix(0.25, 1.13, k);
-    float2 n = p / max(length(p), 1e-5); float r = tan(R * an) / tan(an) * D2, ca = 0.006 * k * R * R; float4 o = float4(0.0); float bo = 0.0035 * k * ss(0.55, 1.0, R);
+    float2 n = p / max(length(p), 1e-5); float r = tan(R * an) / tan(an) * D2, ca = 0.011 * k * R * R * R; float4 o = float4(0.0); float bo = 0.0060 * k * ss(0.55, 1.0, R);
     for (int i = 0; i < 6; i++) {
         float g = float(i) * 2.39996, q = sqrt((float(i) + 0.5) / 6.0) * bo; float2 e = float2(cos(g), sin(g)) * q;
         o += float4(at(s, (n * r * (1.0 + ca) + e) / a + 0.5, sz).r, at(s, (n * r + e) / a + 0.5, sz).g, at(s, (n * r * (1.0 - ca) + e) / a + 0.5, sz).ba);
@@ -50,6 +55,8 @@ extern "C" float4 vx(S s, S b, S c, float2 sz, float t, float4 g, float4 h, D d)
     float3 c0 = V(0.0, 0.0), a1 = V(-0.9, 0.0), b1 = V(0.9, 0.0), a2 = V(-1.9, 0.0), b2 = V(1.9, 0.0), up = V(0.0, -1.0), dn = V(0.0, 1.0);
     float y0 = lum(c0), yh = lum(a1) + lum(b1), yw = lum(a2) + lum(b2), yv = lum(up) + lum(dn), yf = lum(V(-3.2, 0.0)) + lum(V(3.2, 0.0)), yg = lum(V(0.0, -2.3)) + lum(V(0.0, 2.3));
     float Y = y0 * 0.30 + yh * 0.20 + yw * 0.05 + yv * 0.10;
+    // Detalle de Sony con corte: lo flojo (asfalto, piel, tela) se queda liso y solo pasan los bordes de verdad
+    float Yl = y0 * 0.12 + yh * 0.11 + yw * 0.09 + yv * 0.11 + yf * 0.06 + yg * 0.07, dt = Y - Yl; Y = Yl + dt * mix(1.0, ss(0.012, 0.085, abs(dt)), h.x);
     // Realce gordo de cámara doméstica: contorno oscuro junto a lo claro y claro junto a lo oscuro
     float dh = Y - (yf * 0.30 + yw * 0.20), dv = Y - (yg * 0.35 + yv * 0.15); Y += (clamp(dh * 0.85, -0.16, 0.13) + clamp(dv * 0.95, -0.17, 0.14)) * g.y;
     // Color 4:1:1: una muestra cada cuatro puntos, algo caído respecto a la luz
@@ -71,10 +78,10 @@ extern "C" float4 vx(S s, S b, S c, float2 sz, float t, float4 g, float4 h, D d)
     Y += (n1 * 0.050 + n2 * 0.040) * g.w * (0.25 + 0.75 * osc) * (0.45 + 0.55 * ss(0.0, 0.14, Y));
     C += (float2(ns(q * 0.22 + f * 5.3), ns(q * 0.22 + f * 7.9 + 31.0)) - 0.5) * 0.080 * g.w * (0.15 + 0.85 * osc) * ss(-0.02, 0.16, Y);
     float2 bk = floor(q / 8.0), en = fract(q / 8.0) - 0.5; float filo = clamp((abs(dh) + abs(dv)) * 2.5, 0.0, 1.0), pa = h2(bk + f * 0.37);
-    Y += (cos(en.x * 6.2832 * floor(2.0 + pa * 3.0)) * cos(en.y * 6.2832 * floor(1.0 + fract(pa * 7.0) * 3.0)) * 0.055 * filo + (pa - 0.5) * 0.026 * osc) * h.x;
-    C += (float2(h2(bk + 3.0 + f * 0.11), h2(bk + 9.0 + f * 0.13)) - 0.5) * 0.036 * h.x * (0.3 + 0.7 * osc) * ss(-0.02, 0.16, Y);
+    Y += (cos(en.x * 6.2832 * floor(2.0 + pa * 3.0)) * cos(en.y * 6.2832 * floor(1.0 + fract(pa * 7.0) * 3.0)) * 0.055 * filo + (pa - 0.5) * 0.012 * osc) * h.x;
+    C += (float2(h2(bk + 3.0 + f * 0.11), h2(bk + 9.0 + f * 0.13)) - 0.5) * 0.012 * h.x * (0.3 + 0.7 * osc) * ss(-0.02, 0.16, Y);
     #undef V
-    Y = Y * 0.955 + 0.045;
+    
     float3 x = clamp(vxRGB(float3(Y, C)), 0.0, 1.0); x += float3(0.80, 0.74, 1.0) * est * 1.1 * (1.0 - x);
     float4 o = at(c, uv, sz); o.rgb = mix(o.rgb, x * o.a, h.w); return o;
 }
