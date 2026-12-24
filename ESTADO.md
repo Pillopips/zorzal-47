@@ -7,8 +7,8 @@ Después: Android y navegador.
 - IPA (enlace fijo): https://github.com/Pillopips/zorzal-47/releases/download/ultima/zorzal.ipa
 - Se instala con Sideloadly. iOS 17 o posterior.
 
-No hacer sin que lo pida: más efectos, más stickers, plantillas ni cámara lenta con fotogramas inventados.
-Sigue sin confirmar en su iPhone: subtítulos automáticos, grabar voz, cámara de la app, fluidez con varios efectos, y guardar y recuperar una copia en iCloud Drive. Va a montar un vídeo entero y apuntar lo que le frene.
+No hacer sin que lo pida: más efectos, más stickers ni plantillas.
+Sigue sin confirmar en su iPhone: subtítulos automáticos, grabar voz, cámara de la app, fluidez con varios efectos, cuánto tarda la cámara lenta fluida, y guardar y recuperar una copia en iCloud Drive. Va a montar un vídeo entero y apuntar lo que le frene.
 Sin plan para la siguiente versión: preguntarle qué le ha frenado.
 
 ## Cómo se trabaja
@@ -19,7 +19,7 @@ Sin plan para la siguiente versión: preguntarle qué le ha frenado.
 - Imágenes de prueba propias, nunca las del usuario.
 
 ## Dónde está cada cosa (`App/Sources`)
-- `Copia.swift`: copias de seguridad (zip propio) y su pantalla. `Novedades.swift` + `Resources/novedades.json`: versión, novedades y aviso. `Looks.swift`: looks completos. `Estable.swift`: estabilizar.
+- `Copia.swift`: copias de seguridad (zip propio) y su pantalla. `Novedades.swift` + `Resources/novedades.json`: versión, novedades y aviso. `Looks.swift`: looks completos. `Fluido.swift`/`.metal` + `Resources/ModeloFluido.mlpackage`: cámara lenta fluida. `Estable.swift`: estabilizar.
 - `Nucleo.c`/`.h`: cálculo puro en C, sin nada de Apple (servirá en Android y en el navegador); se prueba aquí con gcc.
 - `Model.swift`: proyecto en JSON sin nada de iOS (formato para Android/web), curvas de velocidad, fotogramas clave, animaciones.
 - `Catalog.swift`: efectos, transiciones, filtros, textos y sonidos, con sus valores.
@@ -42,7 +42,7 @@ Sin plan para la siguiente versión: preguntarle qué le ha frenado.
 - **Copia de seguridad**: un `.zip` normal sin comprimir (`copia.json`, `Proyectos/<id>/…`, `LUT/`, y en la de todo `looks.json`, `ajustes.json`, `ideas.json`). Icono de la caja en Proyectos (todo / recuperar) y «Guardar copia» en los tres puntos de cada proyecto. Al recuperar nunca se pisa nada: si es igual se salta, si es distinto entra como «(copia)». Vale también si lo han vuelto a comprimir en un ordenador. Probado con archivos de más de 4 GB. **Si un clip gana un archivo nuevo, añadirlo a `Store.usados`**: de ahí salen la limpieza y las copias.
 - **Versión**: número junto a «Proyectos»; novedades de `novedades.json` (escribir ahí las de cada versión: también son las notas del release, que es lo que enseña el aviso). Se mira el release como mucho cada tres horas.
 - **Looks completos**: filtro, película/cinta/grano, efectos, ajustes y marco. Botón «Looks» del clip.
-- **Cámara lenta fluida: quitada en la 0.9.1.** Se hizo con RIFE 4.17 y el usuario la rechazó al verla en movimiento: «crea una sensación súper fea, se ve horrible, se ablanda mucho; para eso mejor ni tenerla». Con material a 30 y una tabla girando los fotogramas inventados salen más blandos que los de verdad y se nota el vaivén. Se había dado por buena mirando fotogramas sueltos y cifras: **enseñarle el vídeo en movimiento antes de meter algo así**. No volver a proponerla. El código está en el commit `e23ea82`.
+- **Cámara lenta fluida**: modelo RIFE 4.17 (licencia MIT, `tools/fluido.py` lo convierte) a 640 × 384, que dice de dónde viene cada punto; la mezcla se hace a tamaño completo (hasta 1080p). Sale un vídeo con los mismos tiempos que el original y más fotogramas solo donde hacen falta, así que velocidad, curvas y sonido no cambian. Se comprobó contra fotogramas reales: kickflips de iPhone a 240 (repo LightningDrop/SkateboardML) usando uno de cada ocho; la tabla sale bien y solo se ablanda un instante cuando queda de canto. En los cortes dentro del clip no inventa nada. Interruptor en Velocidad. Comprobado en Mac con la app de verdad: 26 fotogramas de origen dan 99, sin parpadeo de brillo ni de nitidez, y el movimiento avanza parejo (antes: tres parados y un salto). La respuesta del modelo viene con relleno distinto en cada chip (`Fluido.mapa`).
 - Comprobar Swift sin Mac: el compilador de `swiftwasm/swift` (releases de GitHub) hace `swiftc -frontend -parse` de todo y compila la lógica que no usa nada de Apple.
 
 ## Versión 0.6: look VX1000 (`Vx.metal`, en Película → Cinta)

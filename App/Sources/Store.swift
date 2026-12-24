@@ -77,7 +77,7 @@ final class Store: ObservableObject {
         for c in p.main + p.overlays {
             used.insert(c.media.file); if let a = c.audioFile { used.insert(a) }
             if let r = c.reversedFrom { used.insert(r.media.file) }; if let m = c.cut?.matte { used.insert(m) }
-            if let f = c.estab?.file { used.insert(f) }
+            if let f = c.fluido?.file { used.insert(f) }; if let f = c.estab?.file { used.insert(f) }
         }
         for a in p.audios { used.insert(a.file); if let f = a.audioFile { used.insert(f) } }
         return used
