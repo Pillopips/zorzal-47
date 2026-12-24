@@ -143,7 +143,9 @@ final class ZipOut {
     init(_ u: URL) throws {
         FileManager.default.createFile(atPath: u.path, contents: nil); h = try FileHandle(forWritingTo: u)
         let c = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day, .hour, .minute, .second], from: Date())
-        hora = UInt16((c.hour ?? 0) << 11 | (c.minute ?? 0) << 5 | (c.second ?? 0) / 2); dia = UInt16(max(0, (c.year ?? 1980) - 1980) << 9 | (c.month ?? 1) << 5 | (c.day ?? 1))
+        let hh = c.hour ?? 0, mm = c.minute ?? 0, ss = c.second ?? 0, aa = max(0, (c.year ?? 1980) - 1980), me = c.month ?? 1, dd = c.day ?? 1
+        let h2: Int = (hh << 11) | (mm << 5) | (ss / 2), d2: Int = (aa << 9) | (me << 5) | dd
+        hora = UInt16(truncatingIfNeeded: h2); dia = UInt16(truncatingIfNeeded: d2)
     }
     private func cabeza(_ n: Data, _ size: UInt64) -> Data {
         let z = size >= M32; var d = Data()
