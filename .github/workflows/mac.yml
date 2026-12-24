@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 jobs:
   mac:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 40
     permissions: { contents: write }
     steps:
