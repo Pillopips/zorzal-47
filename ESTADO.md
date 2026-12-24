@@ -7,17 +7,6 @@ Después: Android y navegador.
 - IPA (enlace fijo): https://github.com/Pillopips/zorzal-47/releases/download/ultima/zorzal.ipa
 - Se instala con Sideloadly. iOS 17 o posterior.
 
-## Plan: 0.8 (aprobado por el usuario: «me gusta todo»)
-- **Versión dentro de la app.** Hoy no sale en ningún sitio. En la pantalla de Proyectos (`ProjectsView`, `Home.swift`):
-  - Número de versión instalada, en pequeño junto al título (`CFBundleShortVersionString`).
-  - Al tocarlo, novedades: qué cambia en cada versión, en lenguaje llano (empezar por 0.5, 0.6, 0.7 y 0.7.1, que están más abajo).
-  - Aviso si hay una más nueva, con botón directo al IPA. Se puede comparar con el nombre del release: `https://api.github.com/repos/Pillopips/zorzal-47/releases/tags/ultima`, sin cuenta ni clave. Sin conexión no debe molestar ni retrasar el arranque.
-  - Comparar por números, no como texto (0.10 es mayor que 0.9).
-
-- **Copia de seguridad de los proyectos** (lo primero). Hoy no se pueden sacar de la app: si se borra o falla una reinstalación, se pierden. Exportar e importar un proyecto o todos, con sus vídeos, desde Archivos/iCloud Drive (usar `Archivos.elegir`, no `.fileImporter`). Avisar del tamaño antes.
-- **Guardar looks completos**: filtro + película/cinta + grano + ajustes con un nombre, y ponerlo de un toque en un clip o en todos. Hoy solo se guardan los de «Ajustar» (`ajustes.json`).
-- **Cámara lenta fluida**: inventar los fotogramas que faltan. Graba mucho a 30. Probarla con trucos de skate (la tabla girando rápido puede deformarse); entra solo si queda bien, y con opción de quitarla.
-
 ## Plan: 0.9 (aprobado)
 - **Sonido VX1000**, a juego con el look. Es factible: hay un micro comercial que lo imita con cuatro cápsulas y un procesador que copia el filtro de frecuencias y la compresión de la cámara (la parte del procesador es lo que se puede hacer en la app; la posición de las cápsulas, no).
   - Estudiarlo como la imagen: medir el sonido de cintas reales (los originales de archive.org de más abajo y los vídeos de varios filmers), comparar con audio de iPhone de skate y ajustar a eso, no de memoria. Rodar, golpe de tabla, grind y ambiente por separado.
@@ -38,6 +27,8 @@ Sigue sin confirmar en su iPhone: subtítulos automáticos, grabar voz, cámara 
 - Imágenes de prueba propias, nunca las del usuario.
 
 ## Dónde está cada cosa (`App/Sources`)
+- `Copia.swift`: copias de seguridad (zip propio) y su pantalla. `Novedades.swift` + `Resources/novedades.json`: versión, novedades y aviso. `Looks.swift`: looks completos. `Fluido.swift`/`.metal` + `Resources/ModeloFluido.mlpackage`: cámara lenta fluida.
+- `Nucleo.c`/`.h`: cálculo puro en C, sin nada de Apple (servirá en Android y en el navegador); se prueba aquí con gcc.
 - `Model.swift`: proyecto en JSON sin nada de iOS (formato para Android/web), curvas de velocidad, fotogramas clave, animaciones.
 - `Catalog.swift`: efectos, transiciones, filtros, textos y sonidos, con sus valores.
 - `Comun.h`, `Analogico.metal` (película, grano, cinta), `Kernels.metal` (resto). uv con Y hacia abajo.
@@ -46,6 +37,13 @@ Sigue sin confirmar en su iPhone: subtítulos automáticos, grabar voz, cámara 
 - `Renderer.swift` pinta un fotograma; `TextRender.swift` los textos; `Engine.swift` monta, reproduce y exporta; `Media.swift` importa, quita fondo, invierte, voces, ritmo, subtítulos.
 - `EditorModel.swift` (acciones y deshacer), `TimelineView.swift`, `EditorView.swift`, `Panels.swift`, `Home.swift`, `Camera.swift`.
 - `Prueba.swift` y `Toques/`: pruebas automáticas; no van en el IPA.
+
+## Versión 0.8
+- **Copia de seguridad**: un `.zip` normal sin comprimir (`copia.json`, `Proyectos/<id>/…`, `LUT/`, y en la de todo `looks.json`, `ajustes.json`, `ideas.json`). Icono de la caja en Proyectos (todo / recuperar) y «Guardar copia» en los tres puntos de cada proyecto. Al recuperar nunca se pisa nada: si es igual se salta, si es distinto entra como «(copia)». Vale también si lo han vuelto a comprimir en un ordenador. Probado con archivos de más de 4 GB. **Si un clip gana un archivo nuevo, añadirlo a `Store.usados`**: de ahí salen la limpieza y las copias.
+- **Versión**: número junto a «Proyectos»; novedades de `novedades.json` (escribir ahí las de cada versión: también son las notas del release, que es lo que enseña el aviso). Se mira el release como mucho cada tres horas.
+- **Looks completos**: filtro, película/cinta/grano, efectos, ajustes y marco. Botón «Looks» del clip.
+- **Cámara lenta fluida**: modelo RIFE 4.17 (licencia MIT, `tools/fluido.py` lo convierte) a 640 × 384, que dice de dónde viene cada punto; la mezcla se hace a tamaño completo (hasta 1080p). Sale un vídeo con los mismos tiempos que el original y más fotogramas solo donde hacen falta, así que velocidad, curvas y sonido no cambian. Se comprobó contra fotogramas reales: kickflips de iPhone a 240 (repo LightningDrop/SkateboardML) usando uno de cada ocho; la tabla sale bien y solo se ablanda un instante cuando queda de canto. En los cortes dentro del clip no inventa nada. Interruptor en Velocidad.
+- Comprobar Swift sin Mac: el compilador de `swiftwasm/swift` (releases de GitHub) hace `swiftc -frontend -parse` de todo y compila la lógica que no usa nada de Apple.
 
 ## Versión 0.6: look VX1000 (`Vx.metal`, en Película → Cinta)
 La Sony DCR-VX1000 de los vídeos de skate. **Solo la cámara: el usuario no quiere ojo de pez.** Referencia principal que pasó: https://www.youtube.com/watch?v=qxgdjzeaDmI (cinta en bruto); también medidas riwKMH2zbV8 y dYCtsA22Q7U.
@@ -106,7 +104,5 @@ Por comprobar en el iPhone: fluidez con receta + marco + grano a la vez.
 Comprobado en máquina: montaje, 98 efectos y transiciones, exportar 1080p, invertir, quitar fondo en foto y vídeo (también vídeo girado), voces, silencios, ritmo, texto a voz, y en el simulador dividir, recortar, reordenar, deshacer, texto, fotogramas clave y paneles.
 
 Por comprobar en el iPhone (aquí no se puede): cámara, subtítulos automáticos, grabar voz, importar desde Fotos, vídeos HDR del iPhone, fluidez en 4K y con varios efectos, guardar en Fotos.
-
-Ideas siguientes: cámara lenta fluida, estabilizar, plantillas, aprender del uso real.
 
 Workflows: `ipa.yml` (main y dev), `mac.yml` (quitar fondo, exportar; resultados en `capturas-mac`), `prueba.yml` (pantallas; se lanza a mano con `gh workflow run prueba.yml --ref dev`). Si un trabajo sale «cancelled» sin pasos, GitHub no tenía Macs libres: relanzarlo.

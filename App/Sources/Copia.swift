@@ -299,6 +299,7 @@ struct CopiaView: View {
     @ObservedObject var c: CopiaModel
     @Environment(\.dismiss) var dismiss
     @State private var peso: Int?
+    init(store: Store, c: CopiaModel) { self.store = store; self.c = c }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack { Text("Copia de seguridad").font(.system(size: 21, weight: .bold)); Spacer(); Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).frame(width: 40, height: 40) }.accessibilityLabel("Cerrar") }
