@@ -1,4 +1,4 @@
-"""Convierte RIFE 4.17 (https://github.com/hzwer/Practical-RIFE, licencia MIT) en App/Resources/Fluido.mlpackage.
+"""Convierte RIFE 4.17 (https://github.com/hzwer/Practical-RIFE, licencia MIT) en App/Resources/ModeloFluido.mlpackage.
 Python 3.11 con torch==2.7.0, coremltools==9.0 y numpy<2.1. Pesos:
 https://github.com/Fannovel16/ComfyUI-Frame-Interpolation/releases/download/models/rife417.pth
 """
@@ -68,6 +68,6 @@ m=M().eval(); a=torch.rand(1,3,H,W); b=torch.rand(1,3,H,W); t=torch.full((1,1,1,
 with torch.no_grad(): m(a,b,t); tr=torch.jit.trace(m,(a,b,t),check_trace=False)
 k=ct.convert(tr,inputs=[ct.ImageType('a',shape=a.shape,scale=1/255.,color_layout=ct.colorlayout.RGB),ct.ImageType('b',shape=b.shape,scale=1/255.,color_layout=ct.colorlayout.RGB),ct.TensorType('t',shape=t.shape)],
   outputs=[ct.TensorType('f0',dtype=np.float16),ct.TensorType('f1',dtype=np.float16)],minimum_deployment_target=ct.target.iOS17,compute_precision=ct.precision.FLOAT16,convert_to='mlprogram')
-k.author='RIFE 4.17 (hzwer, MIT)'; k.short_description='Fotogramas intermedios'; k.save('Fluido.mlpackage')
+k.author='RIFE 4.17 (hzwer, MIT)'; k.short_description='Fotogramas intermedios'; k.save('ModeloFluido.mlpackage')
 from collections import Counter
 print(Counter(o.op_type for o in k._mil_program.functions['main'].operations).most_common(20))

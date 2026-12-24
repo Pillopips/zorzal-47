@@ -11,7 +11,7 @@ final class Fluido {
     private var pool: CVPixelBufferPool?
 
     init() throws {
-        guard let u = Bundle.main.url(forResource: "Fluido", withExtension: "mlmodelc") else { throw Fail("Falta el modelo de cámara lenta") }
+        guard let u = Bundle.main.url(forResource: "ModeloFluido", withExtension: "mlmodelc") else { throw Fail("Falta el modelo de cámara lenta") }
         let c = MLModelConfiguration()
         #if targetEnvironment(simulator)
         c.computeUnits = .cpuOnly
