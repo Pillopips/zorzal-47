@@ -60,9 +60,9 @@ struct LooksPanel: View {
                 Text("Pon a un clip el filtro, la película y los ajustes que quieras y guárdalo aquí con un nombre. Luego lo tendrás en todos tus proyectos.").font(.footnote).foregroundStyle(.gray).multilineTextAlignment(.center).padding(.horizontal, 34).padding(.top, 14)
             } else {
                 ScrollView { LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 12) {
-                    Thumb(image: nil, name: "Ninguno", on: !hay) { m.editClip { Look.quita(&$0) } }
+                    Thumb(image: nil, name: "Ninguno", on: !hay) { pon { Look.quita(&$0) } }
                     ForEach(libro.todos) { l in
-                        Thumb(image: baker.img["k" + clave(l)], name: l.name, on: c.map(l.es) ?? false) { m.haptic.selectionChanged(); m.editClip { l.pon(&$0) } }
+                        Thumb(image: baker.img["k" + clave(l)], name: l.name, on: c.map(l.es) ?? false) { m.haptic.selectionChanged(); pon { l.pon(&$0) } }
                             .onAppear { baker.ask("k" + clave(l)) { l.pinta($0) } }
                             .contextMenu {
                                 Section(l.lleva) {
@@ -87,6 +87,7 @@ struct LooksPanel: View {
             Button("Cancelar", role: .cancel) { cambia = nil }
         }
     }
+    private func pon(_ f: (inout Clip) -> Void) { let vx = EditorModel.llevaVX(m.clip); m.editClip(nil, f); m.sonidoConLook(antes: vx) }
     /// Si el look cambia, la miniatura se rehace
     private func clave(_ l: Look) -> String { var x = l; x.name = ""; return "\(l.id)\(x.hashValue)" }
 }

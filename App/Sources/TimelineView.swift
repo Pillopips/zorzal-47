@@ -180,7 +180,7 @@ final class TimelineUIView: UIView, UIScrollViewDelegate, UIGestureRecognizerDel
         func item(_ s: Sel, _ x: Double, _ d: Double, _ key: String, _ h: CGFloat, inset: (CGFloat, CGFloat) = (0, 0)) -> ItemView {
             seen.insert(s)
             let v = items[s] ?? { let v = ItemView(frame: .zero); content.insertSubview(v, belowSubview: hl); items[s] = v; return v }()
-            v.frame = CGRect(x: CGFloat(x) * pps + inset.0, y: rows[key] ?? 0, width: max(6, CGFloat(d) * pps - inset.0 - inset.1), height: h); v.alpha = drag == s ? 0.85 : 1; v.layer.zPosition = drag == s ? 10 : 0
+            v.frame = CGRect(x: CGFloat(x) * pps + inset.0, y: rows[key] ?? 0, width: max(6, CGFloat(d) * pps - inset.0 - inset.1), height: h); v.alpha = drag == s ? (m.papelera == true ? 0.4 : 0.85) : 1; v.layer.zPosition = drag == s ? 10 : 0
             return v
         }
         for (i, c) in q.main.enumerated() {
@@ -419,10 +419,13 @@ final class TimelineUIView: UIView, UIScrollViewDelegate, UIGestureRecognizerDel
         switch g.state {
         case .began:
             guard let s = item(at: pt) else { return }
-            m.player.pause(); UIImpactFeedbackGenerator(style: .medium).impactOccurred(); drag = s; moveStart = pt; base = m.p; snapped = nil
+            m.papelera = false; m.player.pause(); UIImpactFeedbackGenerator(style: .medium).impactOccurred(); drag = s; moveStart = pt; base = m.p; snapped = nil
             if case .main(let id) = s { reorder = (id, m.p.main.map(\.id), vp.x); m.sel = nil; layoutReorder(vp, true) } else { m.sel = s; live = m.p; reload() }
         case .changed:
             guard let s = drag else { return }
+            // La papelera está justo debajo de la línea de tiempo
+            let tira = vp.y > bounds.height + 6; if m.papelera != tira { m.papelera = tira; if tira { UIImpactFeedbackGenerator(style: .rigid).impactOccurred() } }
+            items[s]?.alpha = tira ? 0.4 : 0.85
             if reorder != nil { layoutReorder(vp, false); return }
             guard let b = base, let r = m.range(s) else { return }
             var t = max(0, r.0 + Double((pt.x - moveStart.x) / pps))
@@ -438,7 +441,11 @@ final class TimelineUIView: UIView, UIScrollViewDelegate, UIGestureRecognizerDel
             }
             live = q; reload()
         case .ended, .cancelled, .failed:
-            let s = drag; drag = nil
+            let s = drag, tira = m.papelera == true && g.state == .ended; drag = nil; m.papelera = nil
+            if tira, let s {
+                reorder = nil; live = nil; base = nil; items.values.forEach { $0.clearTiles() }
+                m.sel = s; m.delete(); setNeedsLayout(); return
+            }
             if let r = reorder {
                 reorder = nil
                 UIView.animate(withDuration: 0.2) { self.setNeedsLayout() }

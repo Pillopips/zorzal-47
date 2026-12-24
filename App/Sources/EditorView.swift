@@ -97,7 +97,7 @@ final class PreviewUIView: UIView, UIGestureRecognizerDelegate {
     private func begin(_ g: UIGestureRecognizer) {
         if active == 0 {
             m.player.pause()
-            if m.xf == nil, let h = m.hit(uv(g)) { m.sel = h }
+            if m.xf == nil, m.borrador == nil, let h = m.hit(uv(g)) { m.sel = h }
             x0 = m.xf ?? Xform(); acc = Xform(); mask0 = m.clip?.mask ?? MaskUse(id: "")
         }
         active += 1
@@ -142,9 +142,10 @@ final class PreviewUIView: UIView, UIGestureRecognizerDelegate {
             var x = (u.x - f.0.x) / f.1.width + 0.5; let y = (u.y - f.0.y) / f.1.height + 0.5; if c.flipH { x = 1 - x }
             m.cutout("objeto", point: CGPoint(x: min(1, max(0, x)), y: min(1, max(0, y)))); return
         }
+        if m.aMedias() { return }
         let h = m.hit(u); m.sel = h == m.sel ? nil : h
     }
-    @objc private func doubled(_ g: UITapGestureRecognizer) { if let h = m.hit(uv(g)), case .text = h { m.sel = h; m.newTextFocus = true; DispatchQueue.main.async { self.m.panel = .textEdit } } }
+    @objc private func doubled(_ g: UITapGestureRecognizer) { if m.borrador == nil, let h = m.hit(uv(g)), case .text = h { m.sel = h; m.newTextFocus = true; DispatchQueue.main.async { self.m.panel = .textEdit } } }
 }
 
 struct SelectionBox: View {
@@ -221,7 +222,7 @@ struct Transport: View {
                     if m.kfs.count > 1 { btn("point.topleft.down.to.point.bottomright.curvepath", "Curva del movimiento") { m.panel = .kfEase } }
                 }
                 Spacer()
-                btn("arrow.uturn.backward", "Deshacer", !m.undoStack.isEmpty) { m.undo() }
+                btn("arrow.uturn.backward", "Deshacer", m.puedeDeshacer) { m.undo() }
                 btn("arrow.uturn.forward", "Rehacer", !m.redoStack.isEmpty) { m.redo() }
                 btn("arrow.up.left.and.arrow.down.right", "Pantalla completa", m.p.duration > 0.05, full)
             }.padding(.horizontal, 8)
@@ -273,18 +274,18 @@ struct EditorView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if !full { top }
+            if !full { top.disabled(m.borrador != nil).opacity(m.borrador != nil ? 0.35 : 1) }
             GeometryReader { g in
                 // A pantalla completa los vídeos apaisados se tumban para llenar el iPhone
                 let a = m.p.canvas.aspect, tumba = full && a > 1.2, box = tumba ? CGSize(width: g.size.height, height: g.size.width) : g.size
                 let w = min(box.width - (full ? 0 : 24), box.height * a), s = CGSize(width: w, height: w / a)
                 ZStack {
-                    (full ? Color.black : Color.ebg).contentShape(Rectangle()).onTapGesture { m.sel = nil }
+                    (full ? Color.black : Color.ebg).contentShape(Rectangle()).onTapGesture { if !m.aMedias() { m.sel = nil } }
                     Preview(m: m).frame(width: s.width, height: s.height).clipShape(RoundedRectangle(cornerRadius: full ? 0 : 6)).allowsHitTesting(!full)
                     if !full { SelectionBox(m: m, player: m.player, size: s) }
                     if m.picking || m.tapSubject { VStack { Text(m.picking ? "Toca el color que quieres quitar" : "Toca lo que quieres conservar").font(.footnote.weight(.semibold)).padding(10).background(.black.opacity(0.75), in: Capsule()).padding(.top, 10); Spacer() }.allowsHitTesting(false) }
                     if m.p.main.isEmpty && m.p.overlays.isEmpty && m.busy == nil {
-                        Button { pick = .main } label: { VStack(spacing: 10) { Image(systemName: "plus").font(.system(size: 26, weight: .bold)); Text("Añadir vídeos o fotos").font(.subheadline.weight(.semibold)) }.foregroundStyle(.black).padding(22).background(.white, in: RoundedRectangle(cornerRadius: 16)) }
+                        Button { pick = .main } label: { VStack(spacing: 10) { Image(systemName: "plus").font(.system(size: 26, weight: .bold)); Text("Añadir vídeos").font(.subheadline.weight(.semibold)) }.foregroundStyle(.black).padding(22).background(.white, in: RoundedRectangle(cornerRadius: 16)) }
                     }
                     if full { FullControls(m: m, player: m.player) { full = false } }
                 }.frame(width: box.width, height: box.height).rotationEffect(.degrees(tumba ? 90 : 0)).frame(width: g.size.width, height: g.size.height)
@@ -295,7 +296,7 @@ struct EditorView: View {
                 PanelView(m: m, panel: p).id(p).frame(height: m.typing ? 104 : min(p.height, UIScreen.main.bounds.height * 0.52)).background(Color.panel, ignoresSafeAreaEdges: .bottom).clipShape(UnevenRoundedRectangle(topLeadingRadius: 16, topTrailingRadius: 16)).transition(.move(edge: .bottom))
             } else {
                 Timeline(model: m, onAdd: { pick = .main }).frame(height: 190)
-                if let p = m.panel { PanelView(m: m, panel: p).id(p).frame(height: p.height).background(Color.panel, ignoresSafeAreaEdges: .bottom) } else { Toolbar(m: m, pick: $pick, crop: $crop, draw: $draw, grupo: $grupo).frame(height: 62) }
+                if let p = m.panel { PanelView(m: m, panel: p).id(p).frame(height: p.height).background(Color.panel, ignoresSafeAreaEdges: .bottom) } else { Toolbar(m: m, pick: $pick, crop: $crop, draw: $draw, grupo: $grupo).frame(height: 62).overlay { if let e = m.papelera { Papelera(encima: e) } } }
             }
             }
         }
@@ -308,7 +309,7 @@ struct EditorView: View {
         .overlay { if let b = m.busy { BusyView(text: b.text, k: b.k) { m.job?.cancel(); m.busy = nil } } }
         .overlay(alignment: .top) { if let t = m.toast { Text(t).font(.footnote.weight(.semibold)).multilineTextAlignment(.center).padding(.horizontal, 16).padding(.vertical, 11).background(.black.opacity(0.88), in: RoundedRectangle(cornerRadius: 14)).padding(.top, 54).padding(.horizontal, 24).transition(.opacity).task(id: t) { try? await Task.sleep(nanoseconds: 3_200_000_000); m.toast = nil } } }
         .fullScreenCover(item: $pick) { k in
-            MediaPicker(limit: k == .replace || k == .sound ? 1 : 0, images: k != .sound) { u in
+            MediaPicker(limit: k == .replace || k == .sound ? 1 : 0, images: k != .sound && k != .main) { u in
                 pick = nil; guard !u.isEmpty else { return }
                 switch k {
                 case .main: m.importURLs(u, overlay: false)
@@ -399,6 +400,15 @@ struct BusyView: View {
     }
 }
 
+/// Ocupa el sitio de los botones mientras se mueve un clip: se suelta encima para quitarlo
+struct Papelera: View {
+    let encima: Bool
+    var body: some View {
+        HStack(spacing: 10) { Image(systemName: encima ? "trash.fill" : "trash").font(.system(size: 21, weight: .bold)); Text(encima ? "Suelta para eliminar" : "Arrastra aquí para eliminar").font(.system(size: 14, weight: .semibold)) }
+            .foregroundStyle(.white).frame(maxWidth: .infinity, maxHeight: .infinity).background(encima ? Color.red : Color.panel).animation(.easeOut(duration: 0.12), value: encima).allowsHitTesting(false).accessibilityIdentifier("papelera")
+    }
+}
+
 // MARK: - Barra de herramientas
 
 struct ToolButton: View {
@@ -456,6 +466,7 @@ struct Toolbar: View {
         ToolButton(icon: "film", name: "Película", on: c?.fx.contains { PanelView.analog($0) } ?? false) { m.panel = .film }
         ToolButton(icon: "camera.filters", name: "Filtros", on: c?.filter != nil) { m.panel = .filters }
         if v { ToolButton(icon: "speaker.wave.2.fill", name: "Volumen") { m.panel = .volume } }
+        ToolButton(icon: "plus.square.on.square", name: "Duplicar") { m.duplicate() }
         if v { ToolButton(icon: "gauge.with.needle", name: "Velocidad", on: c?.curve != nil || c?.speed != 1) { m.panel = .speed } }
         ToolButton(icon: "trash", name: "Eliminar") { m.delete() }
         ToolButton(icon: "bookmark", name: "Looks") { m.panel = .looks }
@@ -491,7 +502,6 @@ struct Toolbar: View {
             ToolButton(icon: "arrow.up.left.and.arrow.down.right", name: c?.fill ?? false ? "Encajar" : "Rellenar", on: c?.fill ?? false) { m.editClip { $0.fill.toggle(); $0.xf.x = 0; $0.xf.y = 0; $0.xf.scale = 1 } }
             ToolButton(icon: "arrow.left.and.right.righttriangle.left.righttriangle.right", name: "Reflejar", on: c?.flipH ?? false) { m.editClip { $0.flipH.toggle() } }
         default:
-            ToolButton(icon: "plus.square.on.square", name: "Duplicar") { m.duplicate() }
             if v { ToolButton(icon: "snowflake", name: "Congelar") { m.freeze() } }
             if v { ToolButton(icon: "backward.fill", name: "Invertir", on: c?.reversedFrom != nil) { m.reverse() } }
             ToolButton(icon: "arrow.triangle.2.circlepath", name: "Sustituir") { pick = .replace }

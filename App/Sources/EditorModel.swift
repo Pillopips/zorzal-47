@@ -16,8 +16,15 @@ enum Panel: String, Identifiable { var id: String { rawValue }
 @MainActor
 final class EditorModel: ObservableObject {
     @Published private(set) var p: Project
-    @Published var sel: Sel? { didSet { if sel != oldValue, let q = panel, q != .captions { _ = q; panel = nil } } }
-    @Published var panel: Panel?
+    @Published var sel: Sel? { didSet { if sel != oldValue, !mudando, let q = panel, q != .captions { _ = q; panel = nil } } }
+    @Published var panel: Panel? { didSet { if panel != oldValue { cierra(); if panel?.conBorrador ?? false { borrador = Borrador(p: p, sel: sel, undo: undoStack, redo: redoStack); redoStack = [] } } } }
+    /// Cómo estaba todo al abrir el panel. Mientras exista, lo que se toca se ve pero no cuenta ni en el historial ni en lo guardado
+    struct Borrador { let p: Project; let sel: Sel?; let undo: [Project]; let redo: [Project] }
+    @Published private(set) var borrador: Borrador?
+    @Published private(set) var enTodos = false     // «En todos» encendido: lo que se cambie va también a los demás clips
+    private var antesTodos: Project?
+    private var mudando = false                     // se cambia de elemento sin cerrar el panel
+    @Published var papelera: Bool?                  // moviendo un clip: se ve la papelera; true con el dedo encima
     @Published var pps: CGFloat = 60
     @Published var busy: (text: String, k: Double)?
     @Published var toast: String?
@@ -48,7 +55,7 @@ final class EditorModel: ObservableObject {
     func edit(_ key: String? = nil, _ f: (inout Project) -> Void) {
         var n = p; f(&n)
         guard n != p else { return }
-        if key == nil || key != lastKey || Date().timeIntervalSince(lastEdit) > 1.5 { undoStack.append(p); if undoStack.count > 80 { undoStack.removeFirst() }; redoStack = [] }
+        if key == nil || key != lastKey || Date().timeIntervalSince(lastEdit) > 1.5 { undoStack.append(p); if borrador == nil, undoStack.count > 80 { undoStack.removeFirst() }; redoStack = [] }
         lastKey = key; lastEdit = Date()
         set(anchored(from: p, to: n), wait: key != nil)
     }
@@ -95,8 +102,47 @@ final class EditorModel: ObservableObject {
         Self.fixLanes(&n)
         return n
     }
-    func undo() { guard let q = undoStack.popLast() else { return }; redoStack.append(p); lastKey = nil; set(q); checkSel() }
-    func redo() { guard let q = redoStack.popLast() else { return }; undoStack.append(p); lastKey = nil; set(q); checkSel() }
+    var puedeDeshacer: Bool { undoStack.count > (borrador?.undo.count ?? 0) }
+    func undo() { guard puedeDeshacer, let q = undoStack.popLast() else { return }; enTodos = false; antesTodos = nil; redoStack.append(p); lastKey = nil; set(q); checkSel() }
+    func redo() { guard let q = redoStack.popLast() else { return }; enTodos = false; antesTodos = nil; undoStack.append(p); lastKey = nil; set(q); checkSel() }
+
+    // MARK: Paneles con confirmación
+    /// Al cerrar un panel lo que se haya hecho dentro queda como un solo paso
+    private func cierra() {
+        enTodos = false; antesTodos = nil; picking = false; tapSubject = false
+        guard let b = borrador else { return }
+        borrador = nil; lastKey = nil
+        if p == b.p { undoStack = b.undo; redoStack = b.redo } else { undoStack = Array((b.undo + [b.p]).suffix(80)); redoStack = []; save() }
+    }
+    func confirma() {
+        let n = enTodos ? p.main.count : 0
+        panel = nil
+        if n > 1 { toast = "Puesto en los \(n) clips" }
+    }
+    /// La equis: todo vuelve a como estaba al abrir el panel
+    func descarta() {
+        guard let b = borrador else { panel = nil; return }
+        job?.cancel(); borrador = nil; undoStack = b.undo; redoStack = b.redo; lastKey = nil
+        if p != b.p { set(b.p) }
+        sel = b.sel; panel = nil
+    }
+    /// Tocar fuera no pierde ni aplica nada a medias
+    func aMedias() -> Bool { guard borrador != nil else { return false }; toast = "Acepta con ✓ o descarta con ✕"; haptic.selectionChanged(); return true }
+    /// Enciende «En todos» con lo que haya que repartir, o lo apaga y los demás clips vuelven a lo suyo
+    func todos(_ f: ((inout Project) -> Void)?) {
+        haptic.selectionChanged()
+        if let f { antesTodos = p; enTodos = true; edit(f); return }
+        enTodos = false
+        guard let a = antesTodos else { return }
+        antesTodos = nil; let d = Dictionary(a.main.map { ($0.id, $0) }, uniquingKeysWith: { x, _ in x }), yo = sel?.id
+        edit { q in for i in q.main.indices where q.main[i].id != yo { if let o = d[q.main[i].id] { q.main[i] = o } } }
+    }
+    /// Con «En todos» encendido cada cambio pasa a los demás, dentro del mismo paso de deshacer
+    func reparte(_ f: (inout Project) -> Void) {
+        guard enTodos else { return }
+        var n = p; f(&n); guard n != p else { return }
+        set(anchored(from: p, to: n), wait: true)
+    }
     private func checkSel() { if let s = sel, !exists(s) { sel = nil } }
     private func exists(_ s: Sel) -> Bool {
         switch s {
@@ -138,10 +184,11 @@ final class EditorModel: ObservableObject {
     }
     func save(now: Bool = false) {
         saveTask?.cancel()
-        if now { Store.shared.save(p); return }
-        saveTask = Task { try? await Task.sleep(nanoseconds: 800_000_000); if !Task.isCancelled { Store.shared.save(p) } }
+        if now { Store.shared.save(borrador?.p ?? p); return }
+        saveTask = Task { try? await Task.sleep(nanoseconds: 800_000_000); if !Task.isCancelled { Store.shared.save(borrador?.p ?? p) } }
     }
     func close() {
+        if borrador != nil { descarta() }
         player.pause(); job?.cancel(); saveTask?.cancel(); buildTask?.cancel()
         if p.duration < 0.05, undoStack.isEmpty, !Store.shared.projects.contains(where: { $0.id == p.id }) { try? FileManager.default.removeItem(at: dir); player.close(); return }
         save(now: true); Store.shared.clean(p); makeCover(); player.close()
@@ -362,8 +409,16 @@ final class EditorModel: ObservableObject {
     }
     func addLayer(_ l: LayerFX) {
         var l = l; l.start = min(time, max(0, p.duration - 0.2)); l.dur = max(0.3, min(3, p.duration - l.start))
+        // Se quitó con «Ninguno» y se elige otra sin salir del panel: vuelve a su sitio
+        if case .layer(let i)? = borrador?.sel, let o = borrador?.p.layers.first(where: { $0.id == i }), !p.layers.contains(where: { $0.id == i }) { l.id = i; l.start = o.start; l.dur = o.dur }
         edit { q in l.lane = Self.freeLane(q.layers.map { ($0.lane, $0.start, $0.dur) }, l.start, l.dur); q.layers.append(l) }
-        let keep = panel; sel = .layer(l.id); panel = keep
+        mudando = true; sel = .layer(l.id); mudando = false
+    }
+    /// «Ninguno» en una capa: la quita sin cerrar el panel
+    func quitaCapa() {
+        guard case .layer(let i)? = sel else { return }
+        edit { q in q.layers.removeAll { $0.id == i }; Self.fixLanes(&q) }
+        mudando = true; sel = nil; mudando = false
     }
 
     // MARK: Ajustes automáticos
@@ -433,7 +488,7 @@ final class EditorModel: ObservableObject {
             switch self {
             case .color: c.adjust = s.adjust
             case .filtro: c.filter = s.filter
-            case .pelicula: c.fx = c.fx.filter { !Catalog.analog($0) } + s.fx.filter { Catalog.analog($0) }
+            case .pelicula: let vx = EditorModel.llevaVX(c); c.fx = c.fx.filter { !Catalog.analog($0) } + s.fx.filter { Catalog.analog($0) }; EditorModel.sinSonido(&c, antes: vx)
             case .efectos: c.fx = s.fx.filter { !Catalog.analog($0) } + c.fx.filter { Catalog.analog($0) }
             case .marco: c.marco = s.marco
             case .encuadre: c.fill = s.fill; c.blend = s.blend; if c.kfs.isEmpty { c.xf = s.xf }
@@ -452,6 +507,7 @@ final class EditorModel: ObservableObject {
             if !all { for i in q.overlays.indices where q.overlays[i].id == one && one != s.id { for x in Grupo.allCases where g.contains(x) { x.pasa(s, &q.overlays[i]) } } }
         }
         toast = all ? "Ajustes puestos en todos los clips" : "Ajustes puestos"
+        if g.contains(.pelicula), let v = s.vxSon { sonidoVX(v, todos: all) }
     }
 
     // MARK: Herramientas de clip
@@ -626,6 +682,10 @@ final class EditorModel: ObservableObject {
     func sonidoVX(_ v: SonidoVX?, todos: Bool = false, _ luego: @escaping () -> Void = {}) {
         let l = (todos ? p.main : clip.map { [$0] } ?? []).filter { $0.media.kind == .video && $0.media.hasAudio && $0.vxSon != v }
         guard !l.isEmpty else { if !todos, !(clip?.media.hasAudio ?? false) { toast = "Este clip no tiene sonido" }; return }
+        if v == nil, !l.contains(where: { $0.voiceFX != nil || $0.enhance }) {       // no hay nada que calcular
+            let ids = Set(l.map(\.id)); edit { q in for i in q.main.indices where ids.contains(q.main[i].id) { q.main[i].vxSon = nil; q.main[i].audioFile = nil }; for i in q.overlays.indices where ids.contains(q.overlays[i].id) { q.overlays[i].vxSon = nil; q.overlays[i].audioFile = nil } }
+            luego(); return
+        }
         run(v == nil ? "Quitando el sonido VX1000…" : "Poniendo el sonido VX1000…") { [self] pr in
             var f: [String: String] = [:]
             for (i, c) in l.enumerated() where v != nil || c.voiceFX != nil || c.enhance {
@@ -638,6 +698,15 @@ final class EditorModel: ObservableObject {
             }
             luego()
         }
+    }
+    /// El sonido va con el look: entra al poner un VX1000 y se va al quitarlo. Si se apaga en Controles, cambiar de un VX1000 a otro no lo vuelve a encender
+    nonisolated static func llevaVX(_ c: Clip?) -> Bool { c?.fx.contains { Catalog.fxDef($0.id)?.kind == .vx } ?? false }
+    /// Al pasar a otro clip una película que ya no es VX1000, que no se le quede puesto el sonido
+    nonisolated static func sinSonido(_ c: inout Clip, antes: Bool) { if antes, !llevaVX(c), c.vxSon != nil, c.voiceFX == nil, !c.enhance { c.vxSon = nil; c.audioFile = nil } }
+    func sonidoConLook(antes: Bool) {
+        guard let c = clip, c.media.kind == .video, c.media.hasAudio else { return }
+        let ahora = Self.llevaVX(c)
+        if ahora, !antes, c.vxSon == nil { sonidoVX(SonidoVX(), todos: enTodos) } else if antes, !ahora, c.vxSon != nil { sonidoVX(nil, todos: enTodos) }
     }
     /// Al cambiar el archivo de un clip (invertir), su sonido tratado hay que rehacerlo con el nuevo
     private func rehaceSonido() async throws {

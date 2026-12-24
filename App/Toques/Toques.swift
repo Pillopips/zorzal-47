@@ -72,6 +72,19 @@ final class Toques: XCTestCase {
     func testTransicion() {
         toca("Transición"); sleep(4); toca("Fugas"); sleep(3); toca("Haz"); sleep(1); foto("i1-haz"); sleep(3); mueve("Duración", 0.8); foto("i2-moviendo"); sleep(1); foto("i3-suena"); sleep(4); foto("i4-parada"); mueve("Duración", 0.3); sleep(5); foto("i5-corta"); toca("Hecho"); sleep(1); XCTAssertEqual(app.state, .runningForeground)
     }
+    /// Descartar y aceptar, «En todos», el sonido en los controles, la galería y la papelera
+    func testConfirmar() {
+        let des = app.buttons["Deshacer"]
+        p(0.42, 0.845).tap(); sleep(1); XCTAssert(app.buttons["Duplicar"].exists && app.buttons["Duplicar"].frame.maxX < app.frame.maxX, "Duplicar no está a la vista"); foto("m0-barra")
+        barra("Película"); sleep(6); toca("Cinta"); sleep(3); toca("VX1000"); sleep(6); foto("m1-vx"); toca("Controles"); sleep(1); foto("m2-sonido"); XCTAssertEqual(app.switches["Sonido VX1000"].firstMatch.value as? String, "1")
+        p(0.5, 0.3).tap(); sleep(1); foto("m3-aviso"); XCTAssert(app.buttons["Descartar"].exists, "tocar fuera ha cerrado el panel")
+        toca("Descartar"); sleep(2); foto("m4-descartado"); XCTAssertFalse(des.isEnabled)
+        barra("Película"); sleep(6); toca("Cinta"); sleep(3); toca("En todos"); sleep(1); toca("VX1000"); sleep(12); foto("m5-todos"); toca("Hecho"); sleep(1); foto("m6-hecho"); XCTAssert(des.isEnabled); toca("Deshacer"); sleep(2); XCTAssertFalse(des.isEnabled)
+        // Papelera
+        p(0.42, 0.845).press(forDuration: 0.7, thenDragTo: p(0.5, 0.93), withVelocity: .slow, thenHoldForDuration: 1); sleep(2); foto("m7-eliminado"); XCTAssert(des.isEnabled, "la papelera no ha quitado nada"); toca("Deshacer"); sleep(2)
+        if app.buttons["Volver"].exists { p(0.03, 0.5).tap(); sleep(1) }
+        toca("Añadir clips"); sleep(6); foto("m8-galeria"); XCTAssertEqual(app.state, .runningForeground)
+    }
     func testFiltros() {
         p(0.42, 0.845).tap(); sleep(1); barra("Filtros"); sleep(8); foto("h1-filtros"); toca("Recetas"); sleep(4); toca("Gold 200"); sleep(2); foto("h2-receta"); toca("Hecho"); sleep(1)
         barra("Aspecto"); foto("h3-grupo"); barra("Marco"); sleep(6); toca("Polaroid"); sleep(2); foto("h3-marco"); toca("Hecho"); sleep(1); XCTAssertEqual(app.state, .runningForeground)

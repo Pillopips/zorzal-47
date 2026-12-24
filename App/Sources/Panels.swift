@@ -21,6 +21,8 @@ extension Panel {
     }
     var keepsTimeline: Bool { [.volume, .opacity, .slip, .kfEase, .beats, .paste].contains(self) }
     var showsTransport: Bool { true }
+    /// Lo que se toca dentro no cuenta hasta darle al ✓. Los ajustes no: cada cambio queda en el historial
+    var conBorrador: Bool { [.speed, .filters, .layerFilters, .effects, .layerEffects, .film, .layerFilm, .looks, .marco, .marcoTodo, .anim, .transition, .cutout, .chroma, .mask, .blend, .estab, .sonidoVX, .voiceFX, .canvas].contains(self) }
 }
 
 // MARK: - Piezas
@@ -140,7 +142,6 @@ struct PanelView: View {
     @ObservedObject var m: EditorModel
     let panel: Panel
     @StateObject private var baker = Baker()
-    @State private var allOn = false
     @State private var guarda = false
     @State private var nombre = ""
     private var esAjustes: Bool { panel == .adjust || panel == .layerAdjust }
@@ -149,14 +150,15 @@ struct PanelView: View {
             if panel != .speed { ZStack {
                 Text(esAjustes ? "" : panel.title).font(.system(size: 14, weight: .bold))
                 HStack {
-                    if let f = applyAll { Button { f(); allOn = true; m.haptic.selectionChanged() } label: { HStack(spacing: 6) { Image(systemName: allOn ? "checkmark.circle.fill" : "circle"); Text(esAjustes ? "Aplicar a todos" : "En todos") }.font(.system(size: 12, weight: .semibold)).foregroundStyle(.gray) } }
+                    if m.borrador != nil { Button { m.descarta() } label: { Image(systemName: "xmark").font(.system(size: 16, weight: .heavy)).frame(width: 40, height: 36) }.accessibilityLabel("Descartar") }
+                    if let f = paraTodos { Button { if m.enTodos { m.todos(nil) } else { m.todos(f); if [.film, .looks, .sonidoVX].contains(panel), let v = m.clip?.vxSon { m.sonidoVX(v, todos: true) } } } label: { HStack(spacing: 6) { Image(systemName: m.enTodos ? "checkmark.circle.fill" : "circle"); Text(esAjustes ? "Aplicar a todos" : "En todos") }.font(.system(size: 12, weight: .semibold)).foregroundStyle(m.enTodos ? Color.acc : .gray).fixedSize() }.accessibilityLabel(esAjustes ? "Aplicar a todos" : "En todos").padding(.leading, m.borrador == nil ? 10 : 0) }
                     if esAjustes {
-                        Button { nombre = "Ajuste \(Guardados.shared.todos.count + 1)"; guarda = true } label: { HStack(spacing: 6) { Image(systemName: "bookmark"); Text("Guardar ajuste") }.font(.system(size: 12, weight: .semibold)).foregroundStyle(.gray).opacity(m.ajustes.isEmpty ? 0.45 : 1) }.disabled(m.ajustes.isEmpty).padding(.leading, applyAll == nil ? 0 : 12)
+                        Button { nombre = "Ajuste \(Guardados.shared.todos.count + 1)"; guarda = true } label: { HStack(spacing: 6) { Image(systemName: "bookmark"); Text("Guardar ajuste") }.font(.system(size: 12, weight: .semibold)).foregroundStyle(.gray).opacity(m.ajustes.isEmpty ? 0.45 : 1) }.disabled(m.ajustes.isEmpty).padding(.leading, paraTodos == nil ? 10 : 12)
                     }
                     Spacer()
-                    Button { m.panel = nil; m.picking = false; m.tapSubject = false } label: { Image(systemName: "checkmark").font(.system(size: 17, weight: .heavy)).frame(width: 44, height: 36) }.accessibilityLabel("Hecho")
+                    Button { m.confirma() } label: { Image(systemName: "checkmark").font(.system(size: 17, weight: .heavy)).frame(width: 44, height: 36) }.accessibilityLabel("Hecho")
                 }
-            }.padding(.leading, 16).padding(.trailing, 6).padding(.top, 6) }
+            }.padding(.horizontal, 6).padding(.top, 6) }
             content
             Spacer(minLength: 0)
         }
@@ -167,33 +169,30 @@ struct PanelView: View {
             Button("Guardar") { Guardados.shared.todos.insert(.init(name: nombre.isEmpty ? "Ajuste" : nombre, v: m.ajustes), at: 0); m.toast = "Guardado. Lo tienes en la pestaña del marcador" }
             Button("Cancelar", role: .cancel) {}
         }
-        .onChange(of: m.p) { _, _ in if allOn { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { allOn = false } } }
+        .onChange(of: m.p) { _, _ in if m.enTodos, let f = paraTodos { m.reparte(f) } }
     }
     static func analog(_ f: FXUse) -> Bool { Catalog.analog(f) }
-    var sonidoVX: (on: Bool, pon: (Bool) -> Void)? {
-        guard let c = m.clip, c.media.kind == .video, c.media.hasAudio else { return nil }
-        let pon: (Bool) -> Void = { on in m.sonidoVX(on ? SonidoVX() : nil) }
-        return (on: c.vxSon != nil, pon: pon)
-    }
-    /// «Aplicar a todos los clips» donde tiene sentido
-    var applyAll: (() -> Void)? {
-        guard let c = m.clip, m.p.main.count > 1, case .overlay? = m.sel else {
-            guard let c = m.clip, m.p.main.count > 1 else { return nil }
-            func all(_ f: @escaping (inout Clip) -> Void) -> () -> Void { { m.edit { q in for i in q.main.indices { f(&q.main[i]) } } } }
-            switch panel {
-            case .adjust: return all { $0.adjust = c.adjust }
-            case .filters: return all { $0.filter = c.filter }
-            case .marco: return all { $0.marco = c.marco }
-            case .sonidoVX: return c.vxSon == nil ? nil : { m.sonidoVX(c.vxSon, todos: true) }
-            case .looks: return Look.tiene(c) ? all { Look("", c).pon(&$0) } : nil
-            case .effects, .film: return all { $0.fx = c.fx }
-            case .transition: return { m.edit { q in for i in q.main.indices.dropLast() { q.main[i].trans = c.trans } } }
-            case .volume: return all { if $0.kfs.isEmpty { $0.volume = c.volume } }
-            case .anim: return all { $0.animIn = c.animIn; $0.animOut = c.animOut; $0.animLoop = c.animLoop }
-            default: return nil
-            }
+    /// Qué pasa del clip elegido a los demás con «En todos», donde tiene sentido
+    var paraTodos: ((inout Project) -> Void)? {
+        guard let c = m.clip, m.p.main.count > 1, m.p.main.contains(where: { $0.id == c.id }) else { return nil }
+        func all(_ f: @escaping (inout Clip) -> Void) -> (inout Project) -> Void { { q in for i in q.main.indices where q.main[i].id != c.id { f(&q.main[i]) } } }
+        let peli = panel == .film
+        switch panel {
+        case .adjust: return all { $0.adjust = c.adjust }
+        case .filters: return all { $0.filter = c.filter }
+        case .marco: return all { $0.marco = c.marco }
+        case .sonidoVX: return all { _ in }        // lo reparte sonidoVX: cada clip necesita su propio sonido tratado
+        case .looks: return all { let vx = EditorModel.llevaVX($0); Look("", c).pon(&$0); EditorModel.sinSonido(&$0, antes: vx) }
+        case .effects, .film: return all { k in
+            // Solo lo de este panel: la película no toca los efectos de los demás, ni al revés
+            let mio = c.fx.filter { Self.analog($0) == peli }, suyo = k.fx.filter { Self.analog($0) != peli }
+            let vx = EditorModel.llevaVX(k); k.fx = peli ? suyo + mio : mio + suyo; EditorModel.sinSonido(&k, antes: vx)
         }
-        _ = c; return nil
+        case .transition: return { q in for i in q.main.indices.dropLast() { q.main[i].trans = c.trans } }
+        case .volume: return all { if $0.kfs.isEmpty { $0.volume = c.volume } }
+        case .anim: return all { $0.animIn = c.animIn; $0.animOut = c.animOut; $0.animLoop = c.animLoop }
+        default: return nil
+        }
     }
     @ViewBuilder var content: some View {
         switch panel {
@@ -206,17 +205,19 @@ struct PanelView: View {
         case .adjust, .layerAdjust: AdjustPanel(m: m)
         case .filters: FilterPanel(baker: baker, on: m.clip?.filter) { f, k in m.editClip(k) { $0.filter = f } }
         case .layerFilters: FilterPanel(baker: baker, on: m.layerFX?.filter) { f, k in
-            if m.layerFX != nil { if let f { m.editLayer(k) { $0.filter = f } } else { m.delete() } } else if let f { m.addLayer(LayerFX(kind: "filtro", filter: f)) } }
+            if m.layerFX != nil { if let f { m.editLayer(k) { $0.filter = f } } else { m.quitaCapa() } } else if let f { m.addLayer(LayerFX(kind: "filtro", filter: f)) } }
         case .effects, .film:
-            EffectPanel(baker: baker, film: panel == .film, on: (m.clip?.fx ?? []).filter { Self.analog($0) == (panel == .film) }, sonido: panel == .film ? sonidoVX : nil) { f, k in
+            EffectPanel(baker: baker, film: panel == .film, on: (m.clip?.fx ?? []).filter { Self.analog($0) == (panel == .film) }, son: panel == .film ? m : nil) { f, k in
+                let vx = EditorModel.llevaVX(m.clip)
                 m.editClip(k) { c in
                     let other = c.fx.filter { Self.analog($0) != (panel == .film) }
                     c.fx = panel == .film ? other + f : f + other      // la película va siempre al final: se «filma» lo que ya hay
                 }
+                if panel == .film, k == nil { m.sonidoConLook(antes: vx) }
             }.id(panel)
         case .layerEffects, .layerFilm:
             EffectPanel(baker: baker, film: panel == .layerFilm, on: m.layerFX?.fx.map { [$0] } ?? []) { f, k in
-                if m.layerFX != nil { if let x = f.last { m.editLayer(k) { $0.fx = x } } else { m.delete() } } else if let x = f.last { m.addLayer(LayerFX(kind: "efecto", fx: x)) }
+                if m.layerFX != nil { if let x = f.last { m.editLayer(k) { $0.fx = x } } else { m.quitaCapa() } } else if let x = f.last { m.addLayer(LayerFX(kind: "efecto", fx: x)) }
             }.id(panel)
         case .transition: TransitionPanel(m: m, baker: baker)
         case .marco: MarcoPanel(baker: baker, on: m.clip?.marco) { f, k in m.editClip(k) { $0.marco = f } }
@@ -293,9 +294,10 @@ struct SpeedPanel: View {
             } else if let c { HStack(spacing: 7) { Text("Duración: \(seg(c.srcDur))").foregroundStyle(.gray); Image(systemName: "arrow.right").font(.system(size: 10, weight: .heavy)).foregroundStyle(Color.acc); Text(seg(c.srcDur / max(0.05, draft ?? c.speed))) } }
             else { Text("Velocidad").font(.system(size: 14, weight: .bold)) }
             HStack {
+                if m.borrador != nil { Button { m.descarta() } label: { Image(systemName: "xmark").font(.system(size: 17, weight: .heavy)).frame(width: 40, height: 40) }.accessibilityLabel("Descartar") }
                 Button { play() } label: { Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.system(size: 19, weight: .bold)).frame(width: 48, height: 40) }.accessibilityLabel(player.playing ? "Pausa" : "Reproducir")
                 Spacer()
-                Button { m.panel = nil; if m.clip?.fluidoCorto ?? false { m.fluida(true) } } label: { Image(systemName: "checkmark").font(.system(size: 18, weight: .heavy)).frame(width: 48, height: 40) }.accessibilityLabel("Hecho")
+                Button { m.confirma(); if m.clip?.fluidoCorto ?? false { m.fluida(true) } } label: { Image(systemName: "checkmark").font(.system(size: 18, weight: .heavy)).frame(width: 48, height: 40) }.accessibilityLabel("Hecho")
             }
         }.font(.system(size: 13, weight: .semibold).monospacedDigit()).padding(.horizontal, 8).padding(.top, 8)
     }
@@ -770,11 +772,10 @@ struct EffectPanel: View {
     @ObservedObject var baker: Baker
     let film: Bool
     let on: [FXUse]; let set: ([FXUse], String?) -> Void
-    /// Solo en clips con sonido: si lleva el de la VX1000 y cómo ponerlo. Va aparte del look, nunca se pone solo
-    let sonido: (on: Bool, pon: (Bool) -> Void)?
+    let son: EditorModel?       // en un clip: para llevar el sonido de la VX1000 en los controles del look
     @State private var cat = ""
     @State private var fine = false
-    init(baker: Baker, film: Bool, on: [FXUse], sonido: (on: Bool, pon: (Bool) -> Void)? = nil, set: @escaping ([FXUse], String?) -> Void) { self.baker = baker; self.film = film; self.on = on; self.sonido = sonido; self.set = set }
+    init(baker: Baker, film: Bool, on: [FXUse], son: EditorModel? = nil, set: @escaping ([FXUse], String?) -> Void) { self.baker = baker; self.film = film; self.on = on; self.son = son; self.set = set }
     var body: some View {
         let cats = film ? Catalog.filmCats : Catalog.fxCats, now = cat.isEmpty ? (on.last.flatMap { Catalog.fxDef($0.id)?.cat }.flatMap { cats.contains($0) ? $0 : nil } ?? cats[0]) : cat
         let def = on.last.flatMap { Catalog.fxDef($0.id) }, params = def.map { Catalog.params($0) } ?? []
@@ -793,9 +794,6 @@ struct EffectPanel: View {
                 HStack(spacing: 0) {
                     Row(name: def?.kind == .simple ? (def?.name ?? "") : "Intensidad", value: f.k) { var x = f; x.k = $0; set([x], "fxk") }
                     if !params.isEmpty { Button { fine = true } label: { Label("Controles", systemImage: "slider.horizontal.3").font(.system(size: 12, weight: .bold)).foregroundStyle(.black).padding(.horizontal, 11).frame(height: 32).background(.white, in: Capsule()) }.padding(.trailing, 14) }
-                }
-                if def?.kind == .vx, let s = sonido {
-                    Toggle(isOn: Binding(get: { s.on }, set: { s.pon($0) })) { Label("Que también suene a VX1000", systemImage: "waveform").font(.system(size: 13, weight: .medium)) }.tint(Color.acc).padding(.horizontal, 16).padding(.bottom, 4)
                 }
                 if def?.kind == .simple { Row(name: "Velocidad", value: f.speed, range: 0.2...3, show: { String(format: "%.1f×", $0) }, reset: 1) { var x = f; x.speed = $0; set([x], "fxv") } }
             }
@@ -816,6 +814,11 @@ struct EffectPanel: View {
                 if d.kind == .film {
                     head("Tipo de película"); Chips(items: Catalog.stocks, on: val("tono")) { put("tono", $0) }
                     head("Marco"); Chips(items: Catalog.gates, on: val("marco")) { put("marco", $0) }
+                }
+                if d.kind == .vx, let m = son, let c = m.clip, c.media.kind == .video, c.media.hasAudio {
+                    head("Sonido")
+                    Toggle("Sonido VX1000", isOn: Binding(get: { m.clip?.vxSon != nil }, set: { m.sonidoVX($0 ? SonidoVX() : nil, todos: m.enTodos) })).font(.system(size: 13, weight: .medium)).tint(Color.acc).padding(.horizontal, 16).frame(height: 40)
+                    if c.vxSon != nil { SonidoVXPanel(m: m, soloMandos: true) }
                 }
                 if d.kind == .vx { head("Cuadro"); Chips(items: [(0.0, "Completo"), (1.0, "4:3")], on: val("cuatro") > 0.5 ? 1.0 : 0.0) { put("cuatro", $0) } }
                 ForEach(groups, id: \.self) { g in
@@ -1076,26 +1079,27 @@ struct VoiceFXPanel: View {
 /// El sonido se rehace al soltar el control, y suena un trozo para oír el cambio
 struct SonidoVXPanel: View {
     @ObservedObject var m: EditorModel
+    var soloMandos = false          // dentro de los controles del look, donde ya hay un interruptor
     @State private var b: SonidoVX?
     var body: some View {
         if let v = b ?? m.clip?.vxSon {
-            fila("Intensidad", v.k, 0.2, 1.6) { var x = v; x.k = $0; b = x }
+            fila(soloMandos ? "Fuerza" : "Intensidad", v.k, 0.2, 1.6) { var x = v; x.k = $0; b = x }
             fila("Golpes", v.golpe, 0, 1) { var x = v; x.golpe = $0; b = x }
             fila("Soplido", v.ruido, 0, 1) { var x = v; x.ruido = $0; b = x }
-            BigButton(icon: "nosign", name: "Quitar") { b = nil; m.sonidoVX(nil) }.padding(.horizontal, 16)
+            if !soloMandos { BigButton(icon: "nosign", name: "Quitar") { b = nil; m.sonidoVX(nil, todos: m.enTodos) }.padding(.horizontal, 16) }
         } else {
-            BigButton(icon: "waveform", name: "Poner el sonido VX1000") { m.sonidoVX(SonidoVX()) { suena() } }.padding(.horizontal, 16).padding(.top, 6)
+            BigButton(icon: "waveform", name: "Poner el sonido VX1000") { m.sonidoVX(SonidoVX(), todos: m.enTodos) { suena() } }.padding(.horizontal, 16).padding(.top, 6)
             Text("Como lo recogía el micro de la cámara: menos retumbe, las ruedas y los golpes delante y el volumen que respira después de cada golpe. No cambia la imagen.").font(.footnote).foregroundStyle(.gray).multilineTextAlignment(.center).padding(.horizontal, 30).padding(.top, 6)
         }
     }
     func fila(_ n: String, _ v: Double, _ lo: Double, _ hi: Double, _ set: @escaping (Double) -> Void) -> some View {
         HStack(spacing: 12) {
             Text(n).font(.system(size: 13, weight: .medium)).frame(width: 82, alignment: .leading)
-            Slider(value: Binding(get: { v }, set: { set($0) }), in: lo...hi) { e in if !e, let x = b { m.sonidoVX(x) { b = nil; suena() } } }.tint(.white).accessibilityLabel(n)
+            Slider(value: Binding(get: { v }, set: { set($0) }), in: lo...hi) { e in if !e, let x = b { m.sonidoVX(x, todos: m.enTodos) { b = nil; suena() } } }.tint(.white).accessibilityLabel(n)
             Text("\(Int((v * 100).rounded()))").font(.system(size: 12, weight: .semibold).monospacedDigit()).foregroundStyle(.gray).frame(width: 46, alignment: .trailing)
         }.padding(.horizontal, 16).frame(height: 40)
     }
-    func suena() { m.show { guard m.panel == .sonidoVX, let r = m.selRange else { return nil }; let t = m.time < r.0 || m.time > r.0 + r.1 - 0.5 ? r.0 : m.time; return (t, min(r.0 + r.1, t + 4)) } }
+    func suena() { m.show { guard m.panel == .sonidoVX || m.panel == .film, let r = m.selRange else { return nil }; let t = m.time < r.0 || m.time > r.0 + r.1 - 0.5 ? r.0 : m.time; return (t, min(r.0 + r.1, t + 4)) } }
 }
 struct AudioPanel: View {
     @ObservedObject var m: EditorModel

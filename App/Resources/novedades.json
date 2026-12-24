@@ -1,4 +1,12 @@
 [
+  {"v": "0.9.1", "t": [
+    "Filtros, película, efectos y velocidad no se aplican hasta que le das al ✓. Con la ✕ todo vuelve a como estaba, y en el historial queda un solo paso. Los ajustes se siguen guardando uno a uno.",
+    "«En todos» funciona como un interruptor: mientras está encendido, lo que cambies va a todos los clips, también el sonido VX1000.",
+    "El sonido VX1000 entra y se va con el look. Para apagarlo o cambiarlo, dentro de Controles.",
+    "Papelera al mover un clip: arrástralo abajo para quitarlo. Duplicar vuelve a estar a la vista.",
+    "Al añadir clips la galería enseña solo vídeos.",
+    "Cámara lenta fluida más nítida."
+  ]},
   {"v": "0.9", "t": [
     "Sonido VX1000: el clip suena como si lo hubiera grabado el micro de la cámara. Está en Sonido, o dentro del look VX1000, y nunca se pone solo.",
     "Estabilizar: quita el temblor de la mano recortando un poco los bordes. Está en Encuadre y eliges cuánto.",

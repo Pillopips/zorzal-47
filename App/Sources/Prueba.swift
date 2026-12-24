@@ -150,6 +150,36 @@ enum Prueba {
         return s / Double(max(1, x.t.count - 2)) * 1000
     }
 
+    /// Lo que decide el ✓, la ✕, «En todos» y el sonido que va con el look
+    @MainActor static func paneles(_ p0: Project) async throws -> String {
+        var mal: [String] = []; func ve(_ n: String, _ b: Bool) { if !b { mal.append(n) } }
+        var p = p0; p.id = "paneles"; try? FileManager.default.removeItem(at: Store.dir(p.id)); try FileManager.default.copyItem(at: Store.dir(p0.id), to: Store.dir(p.id))
+        for i in p.main.indices { p.main[i].fx = []; p.main[i].filter = nil }
+        let m = EditorModel(p), a = p.main[0].id, vistas = PanelView(m: m, panel: .film), filtros = PanelView(m: m, panel: .filters)
+        func espera() async { for _ in 0..<300 where m.busy != nil { try? await Task.sleep(nanoseconds: 100_000_000) } }
+        func pon(_ id: String?) { let vx = EditorModel.llevaVX(m.clip); m.editClip { $0.fx = id.map { [FXUse(id: $0, k: 1)] } ?? [] }; m.sonidoConLook(antes: vx) }
+        m.sel = .main(a); m.panel = .filters
+        m.editClip { $0.filter = FilterUse(id: "v:KP4", k: 1) }; m.editClip("x") { $0.filter?.k = 0.4 }; ve("se ve antes de aceptar", m.clip?.filter?.k == 0.4); ve("deshacer dentro", m.puedeDeshacer)
+        m.descarta(); ve("descartar", m.p == p && m.undoStack.isEmpty && m.panel == nil && m.sel == .main(a))
+        m.panel = .filters; m.editClip { $0.filter = FilterUse(id: "v:KP4", k: 1) }; m.editClip { $0.filter?.k = 0.4 }; m.undo(); ve("un paso atrás dentro", m.clip?.filter?.k == 1); m.undo(); m.undo(); ve("no pasa de donde se abrió", m.p == p && m.panel == .filters)
+        m.editClip { $0.filter = FilterUse(id: "v:KP4", k: 1) }; m.todos(filtros.paraTodos); ve("en todos al encender", m.p.main.allSatisfy { $0.filter?.k == 1 })
+        m.editClip("x") { $0.filter?.k = 0.3 }; if let f = filtros.paraTodos { m.reparte(f) }; ve("en todos lo que se mueve después", m.p.main.allSatisfy { $0.filter?.k == 0.3 })
+        m.todos(nil); ve("apagar en todos", m.p.main.dropFirst().allSatisfy { $0.filter == nil } && m.clip?.filter?.k == 0.3); m.todos(filtros.paraTodos)
+        m.confirma(); ve("un solo paso en el historial", m.undoStack == [p] && m.p.main.allSatisfy { $0.filter?.k == 0.3 }); m.undo(); ve("deshacer lo aceptado", m.p == p)
+        m.panel = .adjust; m.ajusta(["exposicion": 0.2], nil); m.ajusta(["contraste": 0.2], nil); m.confirma(); ve("ajustes paso a paso", m.undoStack.count == 2); m.undo(); m.undo()
+        // El sonido entra y sale con el look, y «En todos» lo lleva a cada clip que tenga sonido
+        let con = m.p.main.filter { $0.media.kind == .video && $0.media.hasAudio }.count; ve("hay clips con sonido", con > 1 && m.clip?.media.hasAudio == true)
+        m.panel = .film; m.todos(vistas.paraTodos); pon("vx1000t"); if let f = vistas.paraTodos { m.reparte(f) }; await espera()
+        ve("look en todos", m.p.main.allSatisfy { EditorModel.llevaVX($0) }); ve("sonido en todos", m.p.main.filter { $0.vxSon != nil && $0.audioFile != nil }.count == con); ve("cada uno el suyo", Set(m.p.main.compactMap(\.audioFile)).count == con)
+        m.confirma(); ve("película y sonido, un paso", m.undoStack == [p])
+        m.panel = .film; m.sonidoVX(nil); pon("vx1000n"); await espera(); ve("apagado se queda apagado", m.clip?.vxSon == nil && EditorModel.llevaVX(m.clip)); m.descarta(); ve("descartar devuelve el sonido", m.clip?.vxSon != nil)
+        m.panel = .film; m.todos(vistas.paraTodos); pon(nil); if let f = vistas.paraTodos { m.reparte(f) }; await espera(); m.confirma(); ve("al quitar el look se va el sonido", m.p.main.allSatisfy { $0.vxSon == nil && $0.audioFile == nil && $0.fx.isEmpty })
+        // Una capa: «Ninguno» no cierra el panel ni pierde su sitio
+        m.sel = nil; m.panel = .layerFilm; m.addLayer(LayerFX(kind: "efecto", fx: FXUse(id: "vhs", k: 1))); ve("capa nueva sin cerrar", m.panel == .layerFilm && m.layerFX != nil); let antes = m.undoStack.count; m.descarta(); ve("descartar capa", m.sel == nil && m.p.layers.count == p.layers.count && m.undoStack.count < antes)
+        m.close(); try? FileManager.default.removeItem(at: Store.dir(p.id)); Store.shared.projects.removeAll { $0.id == "paneles" }
+        return mal.isEmpty ? "bien" : "FALLO: " + mal.joined(separator: ", ")
+    }
+
     static func motor() async {
         let R = Renderer.shared
         log(out.path); log("núcleos \(R.kernelCount) de \(Catalog.fx.filter { $0.kind == .simple }.count + Catalog.trans.count + 20)")
@@ -220,6 +250,7 @@ enum Prueba {
             try? FileManager.default.removeItem(at: out.appendingPathComponent("copia.zip")); try FileManager.default.moveItem(at: u, to: out.appendingPathComponent("copia.zip"))
             return "igual: \(a.frase) · cambiada: \(b.frase) · archivos distintos \(mal) · dañada: \(roto)"
         }
+        await test("paneles y sonido con el look") { try await paneles(p) }
         log("versiones: " + [("0.10", "0.9"), ("0.9", "0.10"), ("0.8", "0.7.1"), ("0.8", "0.8"), ("1", "0.9.9")].map { "\($0.0)>\($0.1) \(Version.mayor($0.0, $0.1))" }.joined(separator: " · "))
         await test("sonido VX1000") {
             var x = try await Media.pcm(f("voz.m4a")); let y = x; let t = Date()

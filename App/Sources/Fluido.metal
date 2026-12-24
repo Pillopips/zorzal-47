@@ -9,8 +9,13 @@ static float3 fina(S s, float2 uv, float2 sz) {
              + float4(at(s, float2(d.x, b.y), sz).rgb, 1.0) * w3.x * m.y + float4(at(s, float2(b.x, d.y), sz).rgb, 1.0) * m.x * w3.y;
     return clamp(r.rgb / r.w, 0.0, 1.0);
 }
+/// Lo inventado sale algo más blando que lo grabado y al pasar de uno a otro parecía respirar: se le devuelve esa nitidez
+static float3 viva(S s, float2 uv, float2 sz) {
+    float2 o = 0.95 / sz; float3 b = (at(s, uv + o, sz).rgb + at(s, uv - o, sz).rgb + at(s, uv + float2(o.x, -o.y), sz).rgb + at(s, uv + float2(-o.x, o.y), sz).rgb) * 0.25, c = fina(s, uv, sz);
+    return clamp(c + 0.35 * (c - b), 0.0, 1.0);
+}
 /// Fotograma intermedio entre a y b. f0 y f1: de dónde viene cada punto (en fracción del ancho y del alto) y, en z, cuánto manda a
 extern "C" float4 fluido(S a, S b, S f0, S f1, float2 sz, float2 fz, D d) {
-    float2 uv = uvOf(d, sz); float4 p = at(f0, uv, fz), q = at(f1, uv, fz); float k = clamp(p.z, 0.0, 1.0);
-    return float4(mix(fina(b, uv + q.xy, sz), fina(a, uv + p.xy, sz), k), 1.0);
+    float2 uv = uvOf(d, sz); float4 p = at(f0, uv, fz), q = at(f1, uv, fz); float k = 1.0 / (1.0 + exp(-14.0 * (clamp(p.z, 0.0, 1.0) - 0.5)));     // casi siempre manda uno solo: mezclar los dos ablandaba
+    return float4(mix(viva(b, uv + q.xy, sz), viva(a, uv + p.xy, sz), k), 1.0);
 }
