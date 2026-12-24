@@ -1,4 +1,8 @@
 [
+  {"v": "0.9.2", "t": [
+    "Sonido VX1000 rehecho desde cero: más limpio, en estéreo y con dos caracteres para elegir en Controles. Cinta, oscuro y con cuerpo; Micro, con las ruedas y los golpes delante.",
+    "Los proyectos que ya lo llevaban se actualizan solos al abrirlos."
+  ]},
   {"v": "0.9.1", "t": [
     "Filtros, película, efectos y velocidad no se aplican hasta que le das al ✓. Con la ✕ todo vuelve a como estaba, y en el historial queda un solo paso. Los ajustes se siguen guardando uno a uno.",
     "«En todos» funciona como un interruptor: mientras está encendido, lo que cambies va a todos los clips, también el sonido VX1000.",

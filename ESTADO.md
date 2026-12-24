@@ -30,18 +30,23 @@ Sin plan para la siguiente versión: preguntarle qué le ha frenado.
 - `EditorModel.swift` (acciones y deshacer), `TimelineView.swift`, `EditorView.swift`, `Panels.swift`, `Home.swift`, `Camera.swift`.
 - `Prueba.swift` y `Toques/`: pruebas automáticas; no van en el IPA.
 
+## Versión 0.9.2: sonido VX1000 rehecho
+- El de la 0.9 sonaba «horrible» en su clip. Medido etapa a etapa: ensuciaban los **rebotes cortos** (sonaban a lata) y el **limitador brusco**, y salía en mono. **No volver a poner ecos, saturación ni reducción de bits.** Ahora solo hay curvas anchas, un volumen automático suave, soplido leve y el corte seco a 15 kHz, en estéreo.
+- De tres muestras (natural, cinta, micro) eligió **cinta y micro**: están los dos (`SonidoVX.tipo`, nada es cinta y 1 es micro). Dijo «aún no simula 100 %» y pidió un último retoque: Micro sigue la curva de las cintas medidas a unos 2 dB entre 80 Hz y 5 kHz; Cinta es más oscura a propósito.
+- Los proyectos con el sonido viejo (`ver` sin valor) se rehacen al abrirlos (`rehaceSonido`).
+- archive.org está bloqueado en su navegador por permisos: no se pudo medir más. Si pasa un vídeo de VX1000 original, afinar con él.
+
 ## Versión 0.9.1 (pedida por el usuario tras probar la 0.9)
 - **Paneles con confirmación** (`Panel.conBorrador`, `EditorModel.borrador`): lo que se toca se ve, pero no entra en el historial ni se guarda hasta el ✓; la ✕ (`descarta`) lo deja todo como al abrir. Al aceptar queda un solo paso. Tocar fuera no cierra. **Ajustar no**: quiere cada cambio en el historial.
 - **«En todos» es un interruptor** (`enTodos`, `paraTodos`, `reparte`): parecía una casilla pero solo copiaba una vez, y con la película y el sonido no hacía lo que esperaba. Apagarlo devuelve a los demás lo suyo.
 - **El sonido VX1000 va con el look, encendido por defecto** (`sonidoConLook`), y se apaga o ajusta en Controles → Sonido. Antes iba suelto y se quedaba puesto en clips sin look: en el vídeo que mandó, su clip «normal» también lo llevaba y por eso no notaba diferencia. En una capa de película no hay sonido: solo en clips.
-- Se probó una versión más fuerte del sonido (160 y 200) sobre su clip y dijo «suena horrible»: **no reforzarlo**.
 - Papelera al mover cualquier elemento, Duplicar en la fila principal, y «+» solo enseña vídeos (las fotos entran por Capa).
 - **Cámara lenta fluida**: la rechazó en la 0.9 («se ablanda mucho», «solo quítala si no se puede mejorar»). Lo blando venía de mezclar los dos fotogramas: ahora manda casi siempre uno y se le devuelve la nitidez (0,87 → 1,07 de la real). Vio la comparación en movimiento: «está algo mejor, quizá puedo darle algún uso». La tabla se sigue deformando cuando gira muy rápido. Enseñarle estas cosas siempre en movimiento.
 
 ## Versión 0.9
 - **Botones de un clip**: delante Dividir, Ajustar, Película, Filtros y Volumen (los que dijo que más usa), luego Duplicar («no me lo escondas»), Velocidad, Eliminar, Looks, Recortar y Copiar ajustes; el resto en cuatro grupos: Aspecto, Sonido, Encuadre y Más (`Toolbar.clip` y `delGrupo` en `EditorView.swift`).
 - **Estabilizar** (Encuadre): `pv_mueve` sigue unos 200 puntos entre fotogramas a 480 de lado y saca el movimiento del fondo por votación (los bordes cuentan más que el centro, donde está quien patina); `pv_suaviza` busca el camino más suave sin salirse del recorte. Lo medido se guarda en `estab-….json` y el camino se calcula al momento, así que la intensidad se mueve sin esperar. Se aplica a la imagen original antes que nada (`Renderer.quieto`): el ojo de pez va después. Hay que mover justo el fotograma que se ve: con el de al lado, tiembla. Prueba automática con un temblor conocido: de 66 a 0,1 milésimas del ancho.
-- **Sonido VX1000** (Sonido, o los controles del look; desde la 0.9.1 entra con él): `pv_sonido_vx` en `Nucleo.c`, dentro de `audioFile` como los efectos de voz.
+- **Sonido VX1000** (Sonido, o los controles del look; desde la 0.9.1 entra con él): (lo de esta sección es de la primera versión; ver la 0.9.2) `pv_sonido_vx` en `Nucleo.c`, dentro de `audioFile` como los efectos de voz.
   - Medido en archive.org: `318100` es la misma maniobra grabada con el «VX Mic» y con una VX1000 de verdad; `Eastcrust-Video-720p` de 1:55 a 2:45 es sonido natural de cinta. Comparado con 180 clips de skate de iPhone XR (repo LightningDrop/SkateboardML). En archive.org se puede leer el audio desde el navegador con `https://archive.org/cors/<id>/<archivo>`.
   - Primera versión: el usuario dijo «me parece solo ganancia». Tenía razón: sonaba 9 dB más fuerte y la saturación aplastaba el chasquido del golpe. **Los ejemplos de sonido, siempre al mismo volumen.** De la segunda, eligió sin dudar la medida (intensidad 100), no la marcada (160). Clavar el espectro medio no basta: hay que mirar golpe, cola y rodar por separado.
   - Lo que da el carácter: golpes sin retumbe (en el móvil los graves mandan), chasquido entero (cresta 8 dB), cola más larga tras el golpe, rodar oscuro por encima de 6 kHz, volumen que se agacha y vuelve en medio segundo, y nada por encima de 15 kHz.

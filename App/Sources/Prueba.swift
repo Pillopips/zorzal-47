@@ -176,6 +176,10 @@ enum Prueba {
         m.panel = .film; m.todos(vistas.paraTodos); pon(nil); if let f = vistas.paraTodos { m.reparte(f) }; await espera(); m.confirma(); ve("al quitar el look se va el sonido", m.p.main.allSatisfy { $0.vxSon == nil && $0.audioFile == nil && $0.fx.isEmpty })
         // Una capa: «Ninguno» no cierra el panel ni pierde su sitio
         m.sel = nil; m.panel = .layerFilm; m.addLayer(LayerFX(kind: "efecto", fx: FXUse(id: "vhs", k: 1))); ve("capa nueva sin cerrar", m.panel == .layerFilm && m.layerFX != nil); let antes = m.undoStack.count; m.descarta(); ve("descartar capa", m.sel == nil && m.p.layers.count == p.layers.count && m.undoStack.count < antes)
+        // Un proyecto de la 0.9 con el sonido viejo se actualiza solo al abrirlo
+        var q = p; q.main[0].vxSon = try JSONDecoder().decode(SonidoVX.self, from: Data("{\"k\":1,\"golpe\":0.5,\"ruido\":0.5}".utf8)); q.main[0].audioFile = "voz-vieja.caf"; ve("el viejo se reconoce", q.main[0].vxSon?.ver == nil)
+        let m2 = EditorModel(q); for _ in 0..<300 where m2.busy != nil { try? await Task.sleep(nanoseconds: 100_000_000) }
+        ve("sonido viejo rehecho", m2.p.main[0].vxSon == SonidoVX() && m2.p.main[0].audioFile != "voz-vieja.caf" && m2.undoStack.isEmpty); m2.close()
         m.close(); try? FileManager.default.removeItem(at: Store.dir(p.id)); Store.shared.projects.removeAll { $0.id == "paneles" }
         return mal.isEmpty ? "bien" : "FALLO: " + mal.joined(separator: ", ")
     }
@@ -254,9 +258,23 @@ enum Prueba {
         log("versiones: " + [("0.10", "0.9"), ("0.9", "0.10"), ("0.8", "0.7.1"), ("0.8", "0.8"), ("1", "0.9.9")].map { "\($0.0)>\($0.1) \(Version.mayor($0.0, $0.1))" }.joined(separator: " · "))
         await test("sonido VX1000") {
             var x = try await Media.pcm(f("voz.m4a")); let y = x; let t = Date()
-            x.withUnsafeMutableBufferPointer { pv_sonido_vx($0.baseAddress, Int32($0.count), 44100, 1, 0.5, 0.5) }
+            x.withUnsafeMutableBufferPointer { pv_sonido_vx($0.baseAddress, Int32($0.count), 1, 44100, 1, 1, 0.5, 0.5) }
             func e(_ v: [Float]) -> Double { 10 * log10(v.reduce(0.0) { $0 + Double($1 * $1) } / Double(max(1, v.count)) + 1e-12) }
             return String(format: "%.1f s en %.0f ms, de %.1f a %.1f dB, pico %.2f", Double(x.count) / 44100, Date().timeIntervalSince(t) * 1000, e(y), e(x), x.map(abs).max() ?? 0)
+        }
+        await test("sonido VX1000 en estéreo") {
+            // Izquierda y derecha distintas: tienen que seguir siéndolo, y cinta y micro no pueden sonar igual
+            let y = try await Media.pcm(f("voz.m4a")); var s = [Float](repeating: 0, count: y.count * 2); for i in y.indices { s[2 * i] = y[i]; s[2 * i + 1] = y[i] * 0.4 }
+            let u = d.appendingPathComponent("estereo.caf"); try? FileManager.default.removeItem(at: u); try Media.write(s, u, canales: 2)
+            var v: [String] = []; var tonos: [Double] = []
+            for t in [nil, 1] as [Int?] {
+                let n = d.appendingPathComponent(try await Media.treat(u, dir: d, voice: nil, enhance: false, vx: SonidoVX(tipo: t))), x = try await Media.pcm(n, canales: 2)
+                var l = 0.0, r = 0.0, dif = 0.0; for i in stride(from: 2, to: x.count - 1, by: 2) { l += Double(x[i] * x[i]); r += Double(x[i + 1] * x[i + 1]); dif += Double((x[i] - x[i - 2]) * (x[i] - x[i - 2])) }
+                tonos.append(dif / l); v.append(String(format: "canales %d, derecha/izquierda %.2f, muestras %d de %d", await Media.canales(n), (r / l).squareRoot(), x.count, s.count))
+                if await Media.canales(n) != 2 || abs((r / l).squareRoot() - 0.4) > 0.08 || abs(x.count - s.count) > 4 { v.append("FALLO") }
+            }
+            if tonos[1] < tonos[0] * 1.15 { v.append("FALLO: suenan igual") }
+            return v.joined(separator: " · ")
         }
         await test("estabilizar") {
             // El mismo vídeo quieto con un temblor conocido: al estabilizarlo tiene que volver a estar quieto

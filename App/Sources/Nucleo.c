@@ -212,60 +212,48 @@ static double volumen(const float *x, int n, float fs) {
     double r = 0; int c = 0; if (m) mx /= m; for (int i = 0; i < m; i++) if (e[i] > mx * 0.02) { r += e[i]; c++; }
     free(e); return c ? sqrt(r / c) : 0;
 }
-void pv_sonido_vx(float *x, int n, float fs, float k, float ruido, float golpe) {
-    if (n < 8 || k <= 0.001f) return;
-    const double k1 = k > 1 ? 1 : k, antes = volumen(x, n, fs);
-    // Nivel del rodar: lo normal del clip, sin contar silencios ni golpes. Todo lo demás se mide contra él, así responde igual en un clip flojo que en uno fuerte
-    int W = (int)(fs * 0.05), nb = n / W; double ref = 0.02;
+/// x: n muestras de cada canal, intercaladas. tipo: 0 cinta (oscura, con cuerpo), 1 micro (la curva medida en cintas de skate). k: cuánto se nota; golpe: cuánto se deja pasar el chasquido; ruido: soplido de la cinta
+void pv_sonido_vx(float *x, int n, int ch, float fs, int tipo, float k, float ruido, float golpe) {
+    if (n < 8 || k <= 0.001f || ch < 1 || ch > 2) return;
+    float *mono = malloc(sizeof(float) * n); for (int i = 0; i < n; i++) mono[i] = ch == 2 ? (x[2 * i] + x[2 * i + 1]) * 0.5f : x[i];
+    const double antes = volumen(mono, n, fs);
+    // Lo que suena normalmente en el clip, sin contar silencios ni golpes: el control de volumen trabaja alrededor de eso
+    int W = (int)(fs * 0.05), nb = n / W; double ref = -34;
     if (nb > 0) {
-        enum { C = 120 }; int h[C] = {0}; for (int i = 0; i < nb; i++) { double e = 1e-12; for (int j = 0; j < W; j++) e += (double)x[i * W + j] * x[i * W + j]; int d = (int)(-10 * log10(e / W)); h[d < 0 ? 0 : d >= C ? C - 1 : d]++; }
-        int tot = 0, ac = 0, m = 40; for (int d = 0; d < 75; d++) tot += h[d]; for (int d = 0; d < 75; d++) { ac += h[d]; if (ac * 2 >= tot && tot) { m = d; break; } } ref = pow(10, -m / 20.0);
+        enum { C = 120 }; int h[C] = {0}, tot = 0, ac = 0; for (int i = 0; i < nb; i++) { double e = 1e-12; for (int j = 0; j < W; j++) e += (double)mono[i * W + j] * mono[i * W + j]; int d = (int)(-10 * log10(e / W)); h[d < 0 ? 0 : d >= C ? C - 1 : d]++; }
+        for (int d = 0; d < 75; d++) tot += h[d]; for (int d = 0; d < 75; d++) { ac += h[d]; if (ac * 2 >= tot && tot) { ref = -d; break; } }
     }
-    const double g0 = pow(0.02 / (ref < 1e-4 ? 1e-4 : ref), k1);
-    // 1. El micro de la cámara: poco cuerpo y mucha presencia
-    Biq f[] = { biq(1, 30 + 140 * k, 0.70, 0, fs), biq(3, 390, 0.75, -5.5 * k, fs), biq(2, 620, 1.3, 2.0 * k, fs), biq(2, 4600, 1.1, 5.5 * k, fs) };
-    const int NF = sizeof f / sizeof *f;
-    Biq gra = biq(0, 360, 0.6, 0, fs), agu = biq(1, 5400, 0.6, 0, fs);
-    double tope = 20000 - 4900 * (k1 < 0.35 ? k1 / 0.35 : 1); static const double Q[4] = {0.5098, 0.6013, 0.9000, 2.5629}; Biq c1[4], c2[4];
-    for (int i = 0; i < 4; i++) { c1[i] = biq(0, tope, Q[i], 0, fs); c2[i] = c1[i]; }
-    // El rebote del suelo y del cuerpo de la cámara: ecos muy cortos que alargan cada golpe
-    static const double RT[6] = {0.0047, 0.0071, 0.0103, 0.0139, 0.0177, 0.0223}; double *eco[6]; int en[6], ep[6] = {0}; double elp[6] = {0};
-    for (int j = 0; j < 6; j++) { en[j] = (int)(RT[j] * fs) + 1; eco[j] = calloc(en[j], sizeof(double)); }
-    Biq re1 = biq(1, 480, 0.7, 0, fs), re2 = biq(0, 4200, 0.7, 0, fs);
-    // 2. Se mira un poco por delante para que el golpe entre entero
-    const int L = (int)(fs * 0.0015) + 1; double *ret = calloc(L, sizeof(double)); int rp = 0;
-    #define COEF(seg) (1 - exp(-1 / (fs * (seg))))
-    const double ra = COEF(0.0004), rb = COEF(0.014), la = COEF(0.05), lb = COEF(0.16), aa = COEF(0.003), ab = COEF(0.50), sa = COEF(0.004);
-    double rap = 0, len = 0, agc = 0, hs = 0, gs = 1, r1 = 0, r2 = 0, fase = 0; uint32_t s = 22222;
-    float *y = malloc(sizeof(float) * n); const int cola = L;
-    for (int i = 0; i < n + cola; i++) {
-        double v = i < n ? x[i] * g0 : 0; for (int j = 0; j < NF; j++) v = pasa(f + j, v);
-        double a = fabs(v); rap += (a - rap) * (a > rap ? ra : rb); len += (a - len) * (a > len ? la : lb);
-        // Cuánto de golpe hay ahora: lo rápido contra lo que venía sonando
-        double h = (20 * log10((rap + 1e-6) / (len + 1e-3)) - 5) / 11; h = h < 0 ? 0 : h > 1 ? 1 : h; hs += (h - hs) * (h > hs ? 0.2 : sa);
-        // Los golpes sueltan los graves y se llenan de presencia; el rodar queda más oscuro y seco
-        double g = pasa(&gra, v), t = pasa(&agu, v), m = v - g - t; v = m * pow(10, 1.5 * k * hs * golpe / 10) + g * pow(10, -k * (1.0 + 15.0 * hs) / 20) + t * pow(10, k * (-10.5 + 11.0 * hs * (0.6 + 0.8 * golpe)) / 20);
-        // Rebote
-        double q = pasa(&re2, pasa(&re1, v)), w = 0; for (int j = 0; j < 6; j++) { double o = eco[j][ep[j]]; elp[j] += (o - elp[j]) * 0.55; eco[j][ep[j]] = q + elp[j] * 0.60 * (j & 1 ? -1 : 1); if (++ep[j] == en[j]) ep[j] = 0; w += j & 2 ? -o : o; }
-        v += w * 0.12 * k;
-        // 3. Limitador de la entrada: baja el golpe entero sin comerse el chasquido y suelta enseguida, por eso se oye tanto lo que viene detrás
-        double u = 0.055, gl = rap > u ? pow(rap / u, -0.52 * k1) : 1; gs += (gl - gs) * (gl < gs ? 0.12 : COEF(0.022));
-        // Control automático de volumen: tras un golpe fuerte todo se agacha y tarda medio segundo en volver
-        agc += (a * gl - agc) * (a * gl > agc ? aa : ab); double ga = agc > 0.05 ? pow(agc / 0.05, -0.34 * k1) : 1;
-        double z = ret[rp]; ret[rp] = v; if (++rp == L) rp = 0; v = z * gs * ga;
-        // 4. Saturación de la entrada, solo en lo más alto, y soplido y motor de la cinta
-        v += 0.05 * k1 * v * v / (0.12 + fabs(v)); double al = 0.30; v = fabs(v) < al ? v : copysign(al + 0.16 * tanh((fabs(v) - al) / 0.16), v);
-        s = s * 1664525u + 1013904223u; double wn = (double)(int32_t)s / 2147483648.0; r1 += (wn - r1) * 0.45; r2 += (r1 - r2) * 0.02; fase += 2 * M_PI * 150 / fs; if (fase > 2 * M_PI) fase -= 2 * M_PI;
-        v += ruido * k1 * (0.0034 * (r1 - r2) + 0.0005 * sin(fase) + 0.0003 * sin(fase * 7.98)) * ga;
-        // 5. Cinta a 32 kHz y 12 bits: corte seco y escalones más gordos cuanto más fuerte suena
-        for (int j = 0; j < 4; j++) v = pasa(c1 + j, v);
-        double am = fabs(v) * 65536; if (k1 > 0.2 && am >= 512) { int e; frexp(am, &e); double p = ldexp(1, e - 9); v = copysign(floor(am / p + 0.5) * p / 65536, v); }
-        for (int j = 0; j < 4; j++) v = pasa(c2 + j, v);
-        if (i >= cola) y[i - cola] = (float)v;
+    // 1. El micro: menos retumbe, voces y ruedas algo más delante y un final sin brillo. Todo con curvas anchas, que no pitan
+    enum { NF = 10 }; Biq f[2][NF]; const double techo = 20000 - 5200 * (k > 1 ? 1 : k), q8[4] = {0.5098, 0.6013, 0.9000, 2.5629};
+    for (int c = 0; c < ch; c++) {
+        Biq *b = f[c];
+        b[0] = biq(1, 40 + (tipo ? 85 : 70) * k, 0.70, 0, fs); b[1] = biq(1, 30 + (tipo ? 60 : 40) * k, 0.60, 0, fs);
+        if (tipo) { b[2] = biq(3, 330, 0.70, -4.5 * k, fs); b[3] = biq(2, 4300, 0.75, 4.6 * k, fs); b[4] = biq(2, 2300, 0.70, 1.8 * k, fs); b[5] = biq(4, 9500, 0.70, -4.5 * k, fs); }
+        else { b[2] = biq(3, 220, 0.65, -2.0 * k, fs); b[3] = biq(2, 1200, 0.50, 2.4 * k, fs); b[4] = biq(2, 4300, 0.80, 2.6 * k, fs); b[5] = biq(4, 6500, 0.60, -8.0 * k, fs); }
+        for (int j = 0; j < 4; j++) b[6 + j] = biq(0, techo, q8[j], 0, fs);         // el corte seco de los 32 kHz de la cámara
+    }
+    // 2. Volumen automático: uno solo para los dos canales y siempre suave. Sube lo flojo, sujeta lo fuerte y vuelve despacio
+    const double at = 1 - exp(-1 / (fs * (0.003 + 0.016 * golpe))), rl = 1 - exp(-1 / (fs * 0.26)), ms = 1 - exp(-1 / (fs * 0.010)), pend = 0.62 * (k > 1.3 ? 1.3 : k) / (1 + 0.25 * k);
+    Biq de = biq(1, 200, 0.7, 0, fs); double pot = pow(10, ref / 10), g = 0; uint32_t s = 22222; double r1[2] = {0}, r2[2] = {0};
+    const double soplo = ruido * k * 0.0042 * pow(10, (ref + 30) / 20 * 0.7);
+    for (int i = 0; i < n; i++) {
+        double d = pasa(&de, mono[i]); pot += (d * d - pot) * ms; double nv = 10 * log10(pot + 1e-9) - ref, q;
+        // Codo ancho: hasta 1 dB por encima de lo normal no hace casi nada
+        double o = nv - 1, kn = 6; q = o <= -kn / 2 ? 0 : o >= kn / 2 ? o : (o + kn / 2) * (o + kn / 2) / (2 * kn); q = -q * pend;
+        double b = -nv - 4; if (b > 0) q += (b > 14 ? 14 : b) * 0.30 * pend;          // lo flojo sube un poco
+        g += (q - g) * (q < g ? at : rl); double m = pow(10, g / 20);
+        for (int c = 0; c < ch; c++) {
+            double v = x[i * ch + c];
+            s = s * 1664525u + 1013904223u; double wn = (double)(int32_t)s / 2147483648.0; r1[c] += (wn - r1[c]) * 0.35; r2[c] += (r1[c] - r2[c]) * 0.03;
+            for (int j = 0; j < NF; j++) { if (j == 6) v += soplo * (r1[c] - r2[c]); v = pasa(&f[c][j], v); }     // el soplido también pasa por el corte
+            x[i * ch + c] = (float)(v * m);
+        }
     }
     // Mismo volumen que tenía el clip: el cambio es de carácter, no de fuerza
-    double ahora = volumen(y, n, fs), g = ahora > 1e-7 && antes > 1e-7 ? antes / ahora : 1; g = g > 8 ? 8 : g < 0.1 ? 0.1 : g;
-    for (int i = 0; i < n; i++) { double v = y[i] * g; x[i] = (float)(fabs(v) < 0.8 ? v : copysign(0.8 + 0.18 * tanh((fabs(v) - 0.8) / 0.18), v)); }
-    for (int j = 0; j < 6; j++) free(eco[j]);
-    free(ret); free(y);
+    for (int i = 0; i < n; i++) mono[i] = ch == 2 ? (x[2 * i] + x[2 * i + 1]) * 0.5f : x[i];
+    double ahora = volumen(mono, n, fs), z = ahora > 1e-7 && antes > 1e-7 ? antes / ahora : 1; z = z > 6 ? 6 : z < 0.1 ? 0.1 : z;
+    double pico = 0; for (int i = 0; i < n * ch; i++) if (fabs(x[i]) > pico) pico = fabs(x[i]);
+    if (pico * z > 1.2) z = 1.2 / pico;        // antes un poco más bajo que aplastar los golpes
+    for (int i = 0; i < n * ch; i++) { double v = x[i] * z; x[i] = (float)(fabs(v) < 0.85 ? v : copysign(0.85 + 0.13 * tanh((fabs(v) - 0.85) / 0.13), v)); }
+    free(mono);
 }

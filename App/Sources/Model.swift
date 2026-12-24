@@ -77,7 +77,8 @@ struct FluidoUse: Codable, Hashable { var file: String; var from: Double; var du
 struct EstabUse: Codable, Hashable { var file: String; var k = 0.4; var from = 0.0; var hasta = 0.0 }
 
 /// Sonido de la VX1000: intensidad, cuánto saltan los golpes y soplido de la cinta
-struct SonidoVX: Codable, Hashable { var k = 1.0; var golpe = 0.5; var ruido = 0.5 }
+/// tipo: nada es cinta, 1 es micro. ver: con qué versión del efecto se hizo; los de la 0.9 no la llevan y se rehacen al abrir el proyecto
+struct SonidoVX: Codable, Hashable { var k = 1.0; var golpe = 0.5; var ruido = 0.5; var tipo: Int? = nil; var ver: Int? = 2 }
 
 struct OriginalMedia: Codable, Hashable { var media: MediaRef; var srcStart: Double; var srcDur: Double }
 

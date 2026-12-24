@@ -76,7 +76,7 @@ final class Toques: XCTestCase {
     func testConfirmar() {
         let des = app.buttons["Deshacer"]
         p(0.42, 0.845).tap(); sleep(1); XCTAssert(app.buttons["Duplicar"].exists && app.buttons["Duplicar"].frame.maxX < app.frame.maxX, "Duplicar no está a la vista"); foto("m0-barra")
-        barra("Película"); sleep(6); toca("Cinta"); sleep(3); toca("VX1000"); sleep(6); foto("m1-vx"); toca("Controles"); sleep(1); foto("m2-sonido"); XCTAssertEqual(app.switches["Sonido VX1000"].firstMatch.value as? String, "1")
+        barra("Película"); sleep(6); toca("Cinta"); sleep(3); toca("VX1000"); sleep(6); foto("m1-vx"); toca("Controles"); sleep(1); foto("m2-sonido"); XCTAssertEqual(app.switches["Sonido VX1000"].firstMatch.value as? String, "1"); toca("Micro"); sleep(6); foto("m2b-micro")
         p(0.5, 0.3).tap(); sleep(1); foto("m3-aviso"); XCTAssert(app.buttons["Descartar"].exists, "tocar fuera ha cerrado el panel")
         toca("Descartar"); sleep(2); foto("m4-descartado"); XCTAssertFalse(des.isEnabled)
         barra("Película"); sleep(6); toca("Cinta"); sleep(3); toca("En todos"); sleep(1); toca("VX1000"); sleep(12); foto("m5-todos"); toca("Hecho"); sleep(1); foto("m6-hecho"); XCTAssert(des.isEnabled); toca("Deshacer"); sleep(2); XCTAssertFalse(des.isEnabled)

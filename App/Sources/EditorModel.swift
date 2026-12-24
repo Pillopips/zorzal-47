@@ -45,7 +45,7 @@ final class EditorModel: ObservableObject {
     var job: Task<Void, Never>?
     let haptic = UISelectionFeedbackGenerator()
 
-    init(_ p: Project) { self.p = p; dir = Store.dir(p.id); structure = Self.key(p); rebuild() }
+    init(_ p: Project) { self.p = p; dir = Store.dir(p.id); structure = Self.key(p); rebuild(); rehaceSonido() }
 
     var time: Double { player.time }
     var previewShort: Double { 720 }
@@ -697,6 +697,21 @@ final class EditorModel: ObservableObject {
                 for i in q.overlays.indices where ids.contains(q.overlays[i].id) { q.overlays[i].vxSon = v; q.overlays[i].audioFile = f[q.overlays[i].id] }
             }
             luego()
+        }
+    }
+    /// El sonido VX1000 se rehízo en la 0.9.2: los clips que lleven el viejo se actualizan al abrir el proyecto, sin contar en el historial
+    private func rehaceSonido() {
+        let l = (p.main + p.overlays).filter { $0.vxSon != nil && $0.vxSon?.ver == nil && $0.media.hasAudio }
+        guard !l.isEmpty else { return }
+        run("Actualizando el sonido VX1000…") { [self] pr in
+            var f: [String: String] = [:]
+            for (i, c) in l.enumerated() {
+                try Task.checkCancellation(); f[c.id] = try await Task.detached { [dir] in try await Media.treat(dir.appendingPathComponent(c.media.file), dir: dir, voice: c.voiceFX, enhance: c.enhance, vx: SonidoVX()) }.value; pr(Double(i + 1) / Double(l.count))
+            }
+            var n = p
+            for i in n.main.indices { if let x = f[n.main[i].id] { n.main[i].vxSon = SonidoVX(); n.main[i].audioFile = x } }
+            for i in n.overlays.indices { if let x = f[n.overlays[i].id] { n.overlays[i].vxSon = SonidoVX(); n.overlays[i].audioFile = x } }
+            set(n); save()
         }
     }
     /// El sonido va con el look: entra al poner un VX1000 y se va al quitarlo. Si se apaga en Controles, cambiar de un VX1000 a otro no lo vuelve a encender

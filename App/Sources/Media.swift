@@ -258,7 +258,7 @@ enum Media {
         guard let t = try await a.loadTracks(withMediaType: .audio).first else { return [] }
         let rd = try AVAssetReader(asset: a)
         if let dur { rd.timeRange = TR(from, from + dur) }
-        let o = AVAssetReaderTrackOutput(track: t, outputSettings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: rate, AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false])
+        let o = AVAssetReaderTrackOutput(track: t, outputSettings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: rate, AVNumberOfChannelsKey: canales, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false])
         rd.add(o); guard rd.startReading() else { throw rd.error ?? Fail("No se pudo leer el sonido") }
         var out: [Float] = []
         while let s = o.copyNextSampleBuffer() {
@@ -269,27 +269,37 @@ enum Media {
         }
         return out
     }
-    static func write(_ x: [Float], _ url: URL, rate: Double = 44100) throws {
-        let f = try AVAudioFile(forWriting: url, settings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: rate, AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false], commonFormat: .pcmFormatFloat32, interleaved: false)
+    /// 2 si el archivo tiene sonido en estéreo (o más canales), 1 si es mono
+    static func canales(_ url: URL) async -> Int {
+        guard let t = try? await AVURLAsset(url: url).loadTracks(withMediaType: .audio).first, let d = try? await t.load(.formatDescriptions).first else { return 1 }
+        return (CMAudioFormatDescriptionGetStreamBasicDescription(d)?.pointee.mChannelsPerFrame ?? 1) > 1 ? 2 : 1
+    }
+    static func write(_ x: [Float], _ url: URL, rate: Double = 44100, canales: Int = 1) throws {
+        let f = try AVAudioFile(forWriting: url, settings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: rate, AVNumberOfChannelsKey: canales, AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false], commonFormat: .pcmFormatFloat32, interleaved: false)
         var i = 0
-        while i < x.count {
-            let n = min(65536, x.count - i)
+        let total = x.count / canales
+        while i < total {
+            let n = min(65536, total - i)
             guard let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(n)) else { break }
             b.frameLength = AVAudioFrameCount(n)
-            x.withUnsafeBufferPointer { b.floatChannelData![0].update(from: $0.baseAddress! + i, count: n) }
+            x.withUnsafeBufferPointer { q in
+                if canales == 1 { b.floatChannelData![0].update(from: q.baseAddress! + i, count: n) } else { for c in 0..<canales { let d = b.floatChannelData![c]; for j in 0..<n { d[j] = q[(i + j) * canales + c] } } }
+            }
             try f.write(from: b); i += n
         }
     }
 
     /// Voz limpia, efecto de voz y sonido VX1000, en ese orden. Devuelve el archivo tratado, con la misma duración que el original.
     static func treat(_ url: URL, dir: URL, voice: String?, enhance: Bool, vx: SonidoVX? = nil) async throws -> String {
-        var x = try await pcm(url)
+        // Los arreglos de voz trabajan en mono; el sonido VX1000 conserva el estéreo del clip
+        let ch = voice == nil && !enhance ? await canales(url) : 1
+        var x = try await pcm(url, canales: ch)
         guard !x.isEmpty else { throw Fail("Este clip no tiene sonido") }
         if enhance { x = clean(x) }
         if let voice { x = try effect(x, voice) }
-        if let vx { x.withUnsafeMutableBufferPointer { pv_sonido_vx($0.baseAddress, Int32($0.count), 44100, Float(vx.k), Float(vx.ruido), Float(vx.golpe)) } }
+        if let vx { x.withUnsafeMutableBufferPointer { pv_sonido_vx($0.baseAddress, Int32($0.count / ch), Int32(ch), 44100, Int32(vx.tipo ?? 0), Float(vx.k), Float(vx.ruido), Float(vx.golpe)) } }
         let n = "voz-" + newID() + ".caf"
-        try write(x, dir.appendingPathComponent(n)); return n
+        try write(x, dir.appendingPathComponent(n), canales: ch); return n
     }
 
     /// Efectos de voz hechos a mano (solo el cambio de tono usa el sistema): suenan igual en cualquier aparato
