@@ -406,7 +406,7 @@ struct ToolButton: View {
     var body: some View {
         Button(action: f) {
             VStack(spacing: 6) { Image(systemName: icon).font(.system(size: 18, weight: .semibold)).frame(height: 21); Text(name).font(.system(size: 10, weight: .medium)).lineLimit(1).fixedSize() }
-                .foregroundStyle(on ? Color.acc : .white).frame(minWidth: 58).frame(height: 56).contentShape(Rectangle())
+                .foregroundStyle(on ? Color.acc : .white).padding(.horizontal, 5).frame(minWidth: 58).frame(height: 56).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel(name)
     }
 }

@@ -14,7 +14,7 @@ extension Panel {
     }
     var height: CGFloat {
         switch self {
-        case .volume: return 196; case .estab: return 200; case .sonidoVX: return 226; case .opacity, .slip: return 112; case .kfEase, .beats: return 130; case .paste: return 190; case .adjust, .layerAdjust: return 400; case .marco, .marcoTodo: return 330; case .filters, .layerFilters: return 346
+        case .volume: return 196; case .estab: return 200; case .sonidoVX: return 272; case .opacity, .slip: return 112; case .kfEase, .beats: return 130; case .paste: return 190; case .adjust, .layerAdjust: return 400; case .marco, .marcoTodo: return 330; case .filters, .layerFilters: return 346
         case .effects, .layerEffects, .film, .layerFilm, .transition, .looks: return 366; case .speed: return 430; case .textEdit, .captionStyle: return 330; case .anim, .cutout, .chroma, .mask: return 270; case .captions: return 290
         case .sfx, .stickers, .tts: return 330; default: return 230
         }
