@@ -234,6 +234,20 @@ enum Prueba {
             let s = Date().timeIntervalSince(t); q.main = [c]; let b = try await exporta(q, d, "tiembla-si.mp4")
             return String(format: "medido en %.2f s, amplía %.3f · temblor antes %.2f, después %.2f milésimas del ancho", s, Estable.shared.zoom(c.estab!, d), a, b)
         }
+        await test("fotogramas inventados") {
+            // Tres intermedios de un kickflip real, para compararlos con los que grabó el iPhone a 240
+            let (rd, o, _) = try await Media.reader(f("truco.mp4"), TR(0, 1), CGSize(width: 1920, height: 1080)); rd.startReading()
+            var pb: [CVPixelBuffer] = []; while let s = o.copyNextSampleBuffer(), pb.count < 18 { if let b = CMSampleBufferGetImageBuffer(s) { pb.append(b) } }
+            guard pb.count > 16 else { return "faltan fotogramas" }
+            let t0 = Date(), fl = try Fluido(), t1 = Date(), a = try fl.foto(pb[14]), b = try fl.foto(pb[15])
+            for k in [2, 4, 6] {
+                var x: CVPixelBuffer?; CVPixelBufferCreate(nil, 1920, 1080, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, [kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](), kCVPixelBufferMetalCompatibilityKey as String: true] as CFDictionary, &x)
+                guard let x else { return "sin memoria" }
+                try fl.entre(a, b, Double(k) / 8, x); if let c = Renderer.shared.cg(CIImage(cvPixelBuffer: x)) { try? UIImage(cgImage: c).jpegData(compressionQuality: 0.92)?.write(to: out.appendingPathComponent("inventado-\(112 + k).jpg")) }
+            }
+            for (n, q) in [(112, pb[14]), (120, pb[15])] { if let c = Renderer.shared.cg(CIImage(cvPixelBuffer: q)) { try? UIImage(cgImage: c).jpegData(compressionQuality: 0.92)?.write(to: out.appendingPathComponent("inventado-\(n).jpg")) } }
+            return String(format: "cargar %.1f s, tres fotogramas en %.1f s, corte %@", t1.timeIntervalSince(t0), Date().timeIntervalSince(t1), "\(Fluido.corte(a, b))")
+        }
         if mac {
         await test("cámara lenta") {
             var c = Clip(media: try await Media.add(f("truco.mp4"), to: d)); c.srcStart = 0.25; c.srcDur = 0.45; c.speed = 0.25; c.fill = true
