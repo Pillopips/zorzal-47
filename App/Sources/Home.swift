@@ -72,8 +72,8 @@ struct ProjectsView: View {
                 ForEach(list) { p in
                     VStack(alignment: .leading, spacing: 6) {
                         Button { open(p) } label: {
-                            Color.gray.opacity(0.18).aspectRatio(0.78, contentMode: .fit).overlay { if let i = store.cover(p) { Image(uiImage: i).resizable().scaledToFill() } else { Image(systemName: "film").font(.title).foregroundStyle(.gray) } }
-                                .clipShape(RoundedRectangle(cornerRadius: 14))
+                            Color.gray.opacity(0.18).aspectRatio(0.78, contentMode: .fit).overlay { if let i = store.cover(p) { Image(uiImage: i).resizable().scaledToFill().allowsHitTesting(false) } else { Image(systemName: "film").font(.title).foregroundStyle(.gray) } }
+                                .clipShape(RoundedRectangle(cornerRadius: 14)).contentShape(Rectangle())      // la portada sobresale y se llevaba los toques de los botones de arriba
                                 .overlay(alignment: .bottomTrailing) { Text(clock(p.duration)).font(.system(size: 11, weight: .bold).monospacedDigit()).foregroundStyle(.white).padding(.horizontal, 7).padding(.vertical, 4).background(.black.opacity(0.6), in: Capsule()).padding(8) }
                         }.buttonStyle(.plain)
                         HStack(spacing: 2) {
