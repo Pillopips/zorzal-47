@@ -48,7 +48,7 @@ final class Renderer {
         ligero = CIContext(mtlDevice: device, options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull(), .workingFormat: CIFormat.BGRA8, .cacheIntermediates: false, .name: "pips.ligero"])
         photos.countLimit = 24
         if let url = Bundle.main.url(forResource: "default", withExtension: "metallib"), let data = try? Data(contentsOf: url) {
-            let names = Catalog.fx.filter { $0.kind == .simple }.map { "fx_" + $0.id } + Catalog.trans.map { "tr_" + $0.id } + ["ajuste", "croma", "mascara", "silueta", "contorno", "cine", "grano_pro", "grano_med", "color_tonos", "marco", "ventanilla", "cinta_vhs", "minidv", "curvas", "limpia", "vx", "vx_luz", "vx_ccd", "century"]
+            let names = Catalog.fx.filter { $0.kind == .simple }.map { "fx_" + $0.id } + Catalog.trans.map { "tr_" + $0.id } + ["ajuste", "croma", "mascara", "silueta", "contorno", "cine", "grano_pro", "grano_med", "color_tonos", "marco", "ventanilla", "cinta_vhs", "minidv", "curvas", "limpia", "vx", "vx_luz", "vx_ccd", "century", "fluido"]
             for n in names {
                 do { kernels[n] = try CIKernel(functionName: n, fromMetalLibraryData: data) } catch { print("KERNEL-FALLA \(n): \(error)") }
             }
@@ -63,6 +63,12 @@ final class Renderer {
     /// Con una segunda imagen de tamaño fijo (losa de grano, tira de texto)
     private func run2(_ n: String, _ e: CGRect, _ tile: CIImage, _ args: [Any]) -> CIImage? {
         kernels[n]?.apply(extent: e, roiCallback: { i, _ in i == 1 ? tile.extent : e }, arguments: args)
+    }
+
+    /// Fotograma inventado entre a y b. x e y vienen del modelo (`Fluido`)
+    func fluido(_ a: CIImage, _ b: CIImage, _ x: CIImage, _ y: CIImage) -> CIImage? {
+        let e = a.extent
+        return kernels["fluido"]?.apply(extent: e, roiCallback: { i, _ in i < 2 ? e : x.extent }, arguments: [a, b, x, y, CIVector(x: e.width, y: e.height), CIVector(x: x.extent.width, y: x.extent.height)])?.cropped(to: e)
     }
 
     // MARK: Fotograma completo

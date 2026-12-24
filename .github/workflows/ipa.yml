@@ -30,4 +30,5 @@ jobs:
         run: |
           VER=$(grep -m1 MARKETING_VERSION App/project.yml | sed 's/.*"\(.*\)".*/\1/')
           gh release delete ultima -y --cleanup-tag || true
-          gh release create ultima zorzal.ipa --target "$GITHUB_SHA" -t "$VER" -n "Versión $VER"
+          python3 -c "import json,sys; n=next((x['t'] for x in json.load(open('App/Resources/novedades.json')) if x['v']==sys.argv[1]),[]); print('Versión '+sys.argv[1]+'\n\n'+'\n'.join('- '+t for t in n))" "$VER" > notas.md
+          gh release create ultima zorzal.ipa --target "$GITHUB_SHA" -t "$VER" -F notas.md

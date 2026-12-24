@@ -76,6 +76,12 @@ final class Toques: XCTestCase {
         p(0.42, 0.845).tap(); sleep(1); barra("Filtros"); sleep(8); foto("h1-filtros"); toca("Recetas"); sleep(4); toca("Gold 200"); sleep(2); foto("h2-receta"); toca("Hecho"); sleep(1)
         barra("Marco"); sleep(6); toca("Polaroid"); sleep(2); foto("h3-marco"); toca("Hecho"); sleep(1); XCTAssertEqual(app.state, .runningForeground)
     }
+    func testCopiasLooks() {
+        p(0.42, 0.845).tap(); sleep(1); barra("Looks"); sleep(2); foto("g1-looks"); toca("Guardar el look de este clip"); sleep(2); if app.buttons["Continue"].exists { p(0.5, 0.949).tap(); sleep(2) }; foto("g2-nombre")
+        app.alerts.buttons["Guardar"].firstMatch.tap(); sleep(3); foto("g3-guardado"); toca("Ninguno"); sleep(2); foto("g4-quitado"); toca("Look 1"); sleep(2); foto("g5-puesto"); toca("En todos"); sleep(2); foto("g6-todos"); toca("Hecho"); sleep(1)
+        p(0.072, 0.098).tap(); sleep(3); foto("g7-casa"); app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Versión'")).firstMatch.tap(); sleep(3); foto("g8-novedades"); toca("Cerrar"); sleep(1)
+        toca("Copia de seguridad"); sleep(3); foto("g9-copia"); let b = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Guardar todos'")).firstMatch; XCTAssert(b.exists); b.tap(); sleep(12); foto("g10-archivos"); XCTAssertEqual(app.state, .runningForeground)
+    }
     func testTexto() {
         toca("Texto"); sleep(3); let t = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
         if t.waitForExistence(timeout: 5) { t.tap(); t.typeText(" hola") }; sleep(1); foto("c1-teclado")

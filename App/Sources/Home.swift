@@ -53,11 +53,15 @@ struct ProjectsView: View {
     @State private var name = ""
     @State private var del: Project?
     @State private var searching = false
+    @StateObject private var copia = CopiaModel()
+    @State private var hoja: Hoja?
+    enum Hoja: Identifiable { case copia, novedades; var id: Self { self } }
     var body: some View {
         let list = store.projects.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }
         ScrollView {
             HStack {
-                Text("Proyectos").font(.system(size: 28, weight: .bold)); Spacer()
+                Text("Proyectos").font(.system(size: 28, weight: .bold)); VersionChip { hoja = .novedades }.padding(.leading, 4); Spacer()
+                Button { hoja = .copia } label: { Image(systemName: "archivebox").font(.system(size: 17, weight: .semibold)).frame(width: 40, height: 40) }.accessibilityLabel("Copia de seguridad")
                 Button { withAnimation { searching.toggle(); search = "" } } label: { Image(systemName: "magnifyingglass").font(.system(size: 18, weight: .semibold)).frame(width: 40, height: 40) }.accessibilityLabel("Buscar")
             }.padding(.horizontal, 16).padding(.top, 8)
             if searching { TextField("Buscar proyecto", text: $search).padding(.horizontal, 14).frame(height: 40).background(.gray.opacity(0.15), in: RoundedRectangle(cornerRadius: 11)).padding(.horizontal, 16) }
@@ -78,6 +82,7 @@ struct ProjectsView: View {
                             Menu {
                                 Button("Cambiar nombre", systemImage: "pencil") { name = p.name; ren = p }
                                 Button("Duplicar", systemImage: "plus.square.on.square") { store.duplicate(p) }
+                                Button("Guardar copia", systemImage: "arrow.up.doc") { copia.saca([p], todo: false) }
                                 Section("Ocupa \(store.size(p))") { Button("Eliminar", systemImage: "trash", role: .destructive) { del = p } }
                             } label: { Image(systemName: "ellipsis").font(.system(size: 15, weight: .bold)).frame(width: 34, height: 34).contentShape(Rectangle()) }.tint(.primary)
                         }
@@ -89,6 +94,10 @@ struct ProjectsView: View {
             Button { let p = Project(name: "Proyecto " + Date().formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "es")))); open(p) } label: { Image(systemName: "plus").font(.system(size: 22, weight: .bold)).foregroundStyle(Color(uiColor: .systemBackground)).frame(width: 56, height: 56).background(Color.primary, in: RoundedRectangle(cornerRadius: 17)) }.padding(18).accessibilityLabel("Proyecto nuevo")
         }
         .tint(.primary)
+        .task { await Version.shared.mira() }
+        .sheet(item: $hoja) { h in switch h { case .copia: CopiaView(store: store, c: copia).presentationDetents([.height(410)]); case .novedades: NovedadesView().presentationDetents([.large]) } }
+        .overlay { if let o = copia.ocupado { BusyView(text: o.texto, k: o.k) { copia.cancela() }.foregroundStyle(.white) } }
+        .alert("Copia de seguridad", isPresented: Binding(get: { copia.aviso != nil }, set: { if !$0 { copia.aviso = nil } })) { Button("Vale") {} } message: { Text(copia.aviso ?? "") }
         .alert("Nombre del proyecto", isPresented: Binding(get: { ren != nil }, set: { if !$0 { ren = nil } })) { TextField("Nombre", text: $name); Button("Guardar") { if var p = ren, !name.isEmpty { p.name = name; store.save(p) }; ren = nil }; Button("Cancelar", role: .cancel) { ren = nil } }
         .confirmationDialog("¿Eliminar «\(del?.name ?? "")»? No se puede deshacer.", isPresented: Binding(get: { del != nil }, set: { if !$0 { del = nil } }), titleVisibility: .visible) { Button("Eliminar", role: .destructive) { if let d = del { store.delete(d) }; del = nil } }
     }

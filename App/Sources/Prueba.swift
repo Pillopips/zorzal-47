@@ -16,6 +16,11 @@ enum Prueba {
     static func start() {
         try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         Task {
+            if env["PRUEBA"] == "copia2" {
+                // Una copia vuelta a comprimir en un ordenador también tiene que servir
+                let s: String; do { let r = try await Copia.trae(f("re.zip")) { _ in }; s = "copia recomprimida: \(r.frase)" } catch { s = "FALLO copia recomprimida: \(error.localizedDescription)" }
+                try? s.data(using: .utf8)?.write(to: out.appendingPathComponent("copia2.txt")); return
+            }
             if env["PRUEBA"] == "motor" { await motor(); try? Data().write(to: out.appendingPathComponent("fin")) }
             else if let p = await demo() { await MainActor.run { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { if env["PRUEBA"] == "ui" { NotificationCenter.default.post(name: .init("abrir"), object: p) } } } }
         }
@@ -137,7 +142,7 @@ enum Prueba {
 
     static func motor() async {
         let R = Renderer.shared
-        log(out.path); log("núcleos \(R.kernelCount) de \(Catalog.fx.filter { $0.kind == .simple }.count + Catalog.trans.count + 19)")
+        log(out.path); log("núcleos \(R.kernelCount) de \(Catalog.fx.filter { $0.kind == .simple }.count + Catalog.trans.count + 20)")
         let S = CGSize(width: 180, height: 320), a = small("f1.jpg", S), b = small("f2.jpg", S), full = CGSize(width: 540, height: 960), A = small("f2.jpg", full)
         func down(_ i: CIImage) -> CIImage { R.cg(i.cropped(to: CGRect(origin: .zero, size: full))).map { CIImage(cgImage: $0, options: [.colorSpace: NSNull()]).applyingFilter("CILanczosScaleTransform", parameters: ["inputScale": 1 / 3.0]) } ?? i }
         sheet("efectos", Catalog.fx.map { ($0.name, down(R.effect(A, FXUse(id: $0.id, k: $0.kind == .simple ? 0.75 : 1), 0.37))) }, 11, S)
@@ -195,6 +200,29 @@ enum Prueba {
         await test("silencios") { "\(await Media.speech(f("voz.m4a"), from: 0, dur: 6).map { String(format: "%.2f-%.2f", $0.0, $0.1) })" }
         await test("ritmo") { "\(await Media.beats(f("musica.m4a"), fine: false).prefix(10).map { String(format: "%.2f", $0) })" }
         await test("leer") { let v = Media.voices(); let r = try await Media.speak("Hola, esto es una prueba", voice: v.first?.identifier ?? "", rate: 0.5, pitch: 1, dir: d); return "\(v.count) voces, \(r.1) s" }
+        await test("copia") {
+            let u = try await Copia.saca([p], todo: true) { _ in }, a = try await Copia.trae(u) { _ in }
+            await MainActor.run { Store.shared.save(p) }        // cambia la fecha: ya no es el mismo
+            let b = try await Copia.trae(u) { _ in }
+            var mal = 0; if let n = b.nuevos.first { for x in Store.usados(p) where (try? Data(contentsOf: Store.dir(p.id).appendingPathComponent(x)))?.count != (try? Data(contentsOf: Store.dir(n.id).appendingPathComponent(x)))?.count && x != "proyecto.json" { mal += 1 }; await MainActor.run { Store.shared.delete(n) } }
+            // Un trozo de menos tiene que notarse
+            var roto = "no se ha notado"; if let d = try? Data(contentsOf: u) { let z = out.appendingPathComponent("rota.zip"); var x = d; x[x.count / 2] ^= 255; try? x.write(to: z); do { let r = try await Copia.trae(z) { _ in }; roto = r.malos.isEmpty ? "FALLA: no se ha notado" : "avisa" } catch { roto = "avisa" }; try? FileManager.default.removeItem(at: z) }
+            try? FileManager.default.removeItem(at: out.appendingPathComponent("copia.zip")); try FileManager.default.moveItem(at: u, to: out.appendingPathComponent("copia.zip"))
+            return "igual: \(a.frase) · cambiada: \(b.frase) · archivos distintos \(mal) · dañada: \(roto)"
+        }
+        log("versiones: " + [("0.10", "0.9"), ("0.9", "0.10"), ("0.8", "0.7.1"), ("0.8", "0.8"), ("1", "0.9.9")].map { "\($0.0)>\($0.1) \(Version.mayor($0.0, $0.1))" }.joined(separator: " · "))
+        if mac {
+        await test("cámara lenta") {
+            var c = Clip(media: try await Media.add(f("truco.mp4"), to: d)); c.srcStart = 0.25; c.srcDur = 0.45; c.speed = 0.25; c.fill = true
+            var q = Project(); q.main = [c]; q.canvas.ratio = "16:9"
+            func exporta(_ n: String) async throws { let u = try await Exporter().run(q, dir: d, res: 720, fps: 30, quality: 1) { _ in }; try? FileManager.default.removeItem(at: out.appendingPathComponent(n)); try FileManager.default.moveItem(at: u, to: out.appendingPathComponent(n)) }
+            try await exporta("lento-no.mp4")
+            let t = Date(), x = try await Fluido.crea(c, dir: d, fps: 30) { _ in }, s = Date().timeIntervalSince(t); c.fluido = x; q.main = [c]
+            try await exporta("lento-si.mp4"); try? FileManager.default.copyItem(at: d.appendingPathComponent(x.file), to: out.appendingPathComponent("fluido.mov"))
+            var l = c; l.speed = 0.1; var g = c; g.srcDur = 1.5
+            return String(format: "pasos %@, %.2f s desde %.2f, creado en %.1f s · corto: igual %@, más lento %@, más largo %@", x.pasos, x.dur, x.from, s, "\(c.fluidoCorto)", "\(l.fluidoCorto)", "\(g.fluidoCorto)")
+        }
+        }
         await test("rendimiento") { await rendimiento(p, d) }
         await test("reproducir") {
             guard let bl = await Builder.build(p, dir: d, size: p.canvasSize(short: 720), fps: 30, final: false) else { return "no" }

@@ -13,6 +13,8 @@ ffmpeg -v error -y -f lavfi -i color=0x1abf33:s=1080x1920 -i $M/f5.jpg -filter_c
 say -v Mónica -o v.aiff "Hola. Hoy vamos a probar los subtítulos. [[slnc 1500]] Y también quitamos los silencios largos." || say -o v.aiff "Hello. Testing one two three. [[slnc 1500]] And again after a pause."
 ffmpeg -v error -y -i v.aiff -f lavfi -i "anoisesrc=a=0.012:c=pink" -filter_complex "[0]apad=pad_dur=0.5[a];[a][1]amix=duration=first:normalize=0" -c:a aac $M/voz.m4a
 cp tools/prueba/musica.m4a $M/
+# Un kickflip de verdad grabado a 240: uno de cada ocho fotogramas hace de vídeo a 30, y los demás sirven para comparar la cámara lenta fluida
+curl -sfL --retry 3 -o truco240.mov https://raw.githubusercontent.com/LightningDrop/SkateboardML/master/Tricks/Kickflip/Kickflip67.mov && ffmpeg -v error -y -i truco240.mov -an -vf "select='not(mod(n,8))',setpts=N/30/TB" -r 30 -c:v libx264 -pix_fmt yuv420p -crf 12 $M/truco.mp4
 [ -n "$SOLO_MEDIOS" ] && exit 0
 APP=build/Build/Products/Release-iphonesimulator/Zorzal.app; B=com.pillopips.zorzal47
 D=$(xcrun simctl list devices available | grep -E "iPhone 16 Pro \(" | head -1 | grep -oE "[0-9A-F-]{36}"); [ -z "$D" ] && D=$(xcrun simctl list devices available | grep -E "iPhone" | head -1 | grep -oE "[0-9A-F-]{36}")
@@ -29,8 +31,10 @@ cp $M/f1.jpg $M/f2.jpg $M/f3.jpg $M/f5.jpg salida/
 xcrun simctl terminate $D $B; kill $PID
 E=salida/export1080.mp4
 if [ -f $E ]; then ffmpeg -v error -y -i $E -vf "fps=2.2,scale=216:-1,tile=10x4" -frames:v 1 salida/export.jpg; ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate,color_space,color_transfer,nb_frames,duration $E | tee salida/export.txt; ffmpeg -v error -y -i $E -lavfi showwavespic=s=1400x200 -frames:v 1 salida/onda.png; ffmpeg -v error -y -i $E -c:v libx264 -crf 27 -vf scale=540:-2 salida/export540.mp4; rm $E; fi
+unzip -t salida/copia.zip | tail -2; mkdir -p re && (cd re && unzip -qo ../salida/copia.zip && zip -qr ../re.zip .); cp re.zip $C/Documents/prueba/; rm -f salida/copia.zip
 for f in invertido silueta-persona silueta-objeto; do [ -f salida/$f.mov ] && ffmpeg -v error -y -i salida/$f.mov -vf "fps=2,scale=160:-1,tile=8x1" -frames:v 1 salida/$f.jpg; rm -f salida/$f.mov; done
 pant() { n=$1; shift; env "$@" SIMCTL_CHILD_PRUEBA=${P:-ui} xcrun simctl launch --terminate-running-process $D $B >/dev/null; sleep ${W:-6}; xcrun simctl io $D screenshot --type=jpeg salida/ui-$n.jpg 2>/dev/null; }
+P=copia2 W=12 pant 00-copia A=1; cat $C/Documents/salida/copia2.txt
 P=casa W=5 pant 00-proyectos A=1
 W=12 pant 01-editor A=1
 pant 02-clip SIMCTL_CHILD_SEL=main; pant 03-velocidad SIMCTL_CHILD_SEL=main SIMCTL_CHILD_N=1 SIMCTL_CHILD_PANEL=speed SIMCTL_CHILD_T=5
@@ -39,7 +43,7 @@ pant 06-texto SIMCTL_CHILD_SEL=text SIMCTL_CHILD_PANEL=textEdit; pant 07-subs SI
 pant 08-ajustes SIMCTL_CHILD_SEL=main SIMCTL_CHILD_PANEL=adjust; pant 09-filtros SIMCTL_CHILD_SEL=main SIMCTL_CHILD_PANEL=filters
 pant 10-audio SIMCTL_CHILD_SEL=audio SIMCTL_CHILD_PANEL=beats; pant 11-mascara SIMCTL_CHILD_SEL=overlay SIMCTL_CHILD_PANEL=mask
 pant 12-fondo SIMCTL_CHILD_SEL=main SIMCTL_CHILD_PANEL=cutout; pant 13-subtitulos SIMCTL_CHILD_PANEL=captions; pant 14-formato SIMCTL_CHILD_PANEL=canvas
-pant 15-anim SIMCTL_CHILD_SEL=overlay SIMCTL_CHILD_PANEL=anim; pant 16-play SIMCTL_CHILD_PLAY=1; pant 17-sonidos SIMCTL_CHILD_PANEL=sfx
+pant 15-anim SIMCTL_CHILD_SEL=overlay SIMCTL_CHILD_PANEL=anim; pant 16-play SIMCTL_CHILD_PLAY=1; pant 18-looks SIMCTL_CHILD_SEL=main SIMCTL_CHILD_PANEL=looks; pant 17-sonidos SIMCTL_CHILD_PANEL=sfx
 xcrun simctl terminate $D $B
 # Con los dedos (los vídeos de prueba siguen dentro de la app)
 xcodebuild test-without-building -project App/Zorzal.xcodeproj -scheme Toques -destination "id=$D" -derivedDataPath build -resultBundlePath toques.xcresult CODE_SIGNING_ALLOWED=NO > toques.txt 2>&1

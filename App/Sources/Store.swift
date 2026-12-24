@@ -28,14 +28,16 @@ final class Store: ObservableObject {
     private var loading = true
 
     init() {
-        let base = Self.root.appendingPathComponent("Proyectos")
-        for d in (try? FileManager.default.contentsOfDirectory(at: base, includingPropertiesForKeys: nil)) ?? [] {
-            if let p = Self.load(d) { projects.append(p) }
-        }
-        projects.sort { $0.modified > $1.modified }
+        recarga()
         if let d = try? Data(contentsOf: Self.root.appendingPathComponent("ideas.json")), let i = try? JSONDecoder().decode([Idea].self, from: d) { ideas = i }
         loading = false
     }
+    /// Vuelve a leer los proyectos del disco (al abrir y tras recuperar una copia)
+    func recarga() {
+        let base = Self.root.appendingPathComponent("Proyectos")
+        projects = ((try? FileManager.default.contentsOfDirectory(at: base, includingPropertiesForKeys: nil)) ?? []).compactMap(Self.load).sorted { $0.modified > $1.modified }
+    }
+    static func lee(_ id: String) -> Project? { load(root.appendingPathComponent("Proyectos/\(id)")) }
     private static func load(_ d: URL) -> Project? {
         guard let data = try? Data(contentsOf: d.appendingPathComponent("proyecto.json")) else { return nil }
         return try? JSONDecoder().decode(Project.self, from: data)
@@ -69,14 +71,20 @@ final class Store: ObservableObject {
         }
         return ByteCountFormatter.string(fromByteCount: Int64(t), countStyle: .file)
     }
-    /// Quita del disco lo que el proyecto ya no usa (al cerrarlo)
-    func clean(_ p: Project) {
+    /// Todos los archivos que el proyecto necesita. Si un clip gana un archivo nuevo, hay que añadirlo aquí: de esto dependen la limpieza y las copias
+    static func usados(_ p: Project) -> Set<String> {
         var used: Set<String> = ["proyecto.json", "portada.jpg"]
         for c in p.main + p.overlays {
             used.insert(c.media.file); if let a = c.audioFile { used.insert(a) }
             if let r = c.reversedFrom { used.insert(r.media.file) }; if let m = c.cut?.matte { used.insert(m) }
+            if let f = c.fluido?.file { used.insert(f) }
         }
         for a in p.audios { used.insert(a.file); if let f = a.audioFile { used.insert(f) } }
+        return used
+    }
+    /// Quita del disco lo que el proyecto ya no usa (al cerrarlo)
+    func clean(_ p: Project) {
+        let used = Self.usados(p)
         for f in (try? FileManager.default.contentsOfDirectory(at: Self.dir(p.id), includingPropertiesForKeys: nil)) ?? [] where !used.contains(f.lastPathComponent) {
             try? FileManager.default.removeItem(at: f)
         }

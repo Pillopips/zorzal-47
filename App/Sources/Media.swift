@@ -46,7 +46,7 @@ enum Media {
     }
 
     // MARK: Leer y escribir fotogramas
-    private static func reader(_ url: URL, _ r: CMTimeRange, _ size: CGSize?) async throws -> (AVAssetReader, AVAssetReaderTrackOutput, AVAssetTrack) {
+    static func reader(_ url: URL, _ r: CMTimeRange, _ size: CGSize?) async throws -> (AVAssetReader, AVAssetReaderTrackOutput, AVAssetTrack) {
         let a = AVURLAsset(url: url)
         guard let t = try await a.loadTracks(withMediaType: .video).first else { throw Fail("El archivo no tiene imagen") }
         let rd = try AVAssetReader(asset: a); rd.timeRange = r
@@ -56,7 +56,7 @@ enum Media {
         let o = AVAssetReaderTrackOutput(track: t, outputSettings: st); o.alwaysCopiesSampleData = false
         rd.add(o); return (rd, o, t)
     }
-    private static func writer(_ url: URL, _ size: CGSize, _ rate: Double) throws -> (AVAssetWriter, AVAssetWriterInput, AVAssetWriterInputPixelBufferAdaptor) {
+    static func writer(_ url: URL, _ size: CGSize, _ rate: Double) throws -> (AVAssetWriter, AVAssetWriterInput, AVAssetWriterInputPixelBufferAdaptor) {
         let w = try AVAssetWriter(outputURL: url, fileType: .mov)
         let i = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.hevc, AVVideoWidthKey: Int(size.width), AVVideoHeightKey: Int(size.height),
             AVVideoColorPropertiesKey: [AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2, AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2, AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2],
@@ -64,6 +64,11 @@ enum Media {
         i.expectsMediaDataInRealTime = false
         let ad = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: i, sourcePixelBufferAttributes: nil)
         w.add(i); return (w, i, ad)
+    }
+    /// Fotogramas por segundo del archivo
+    static func cadencia(_ url: URL) async -> Double {
+        guard let t = try? await AVURLAsset(url: url).loadTracks(withMediaType: .video).first, let f = try? await t.load(.nominalFrameRate), f > 1 else { return 30 }
+        return Double(f)
     }
     static func fit(_ w: Double, _ h: Double, _ m: Double) -> CGSize {
         let k = min(1, m / max(w, h)); return CGSize(width: (w * k / 2).rounded() * 2, height: (h * k / 2).rounded() * 2)

@@ -9,13 +9,13 @@ extension Panel {
         case .effects, .layerEffects: return "Efectos"; case .film, .layerFilm: return "Película y cinta"; case .anim: return "Animación"; case .cutout: return "Quitar fondo"; case .chroma: return "Croma"; case .mask: return "Máscara"
         case .blend: return "Fusión"; case .opacity: return "Opacidad"; case .transition: return "Transición"; case .textEdit: return "Texto"; case .captions: return "Subtítulos automáticos"
         case .captionStyle: return "Subtítulos"; case .voice: return "Grabar voz"; case .voiceFX: return "Efecto de voz"; case .audio: return "Audio"; case .sfx: return "Efectos de sonido"
-        case .stickers: return "Stickers"; case .canvas: return "Formato y fondo"; case .beats: return "Ritmo"; case .kfEase: return "Curva del movimiento"; case .slip: return "Deslizar contenido"; case .marco: return "Marco del clip"; case .marcoTodo: return "Marco del vídeo"; case .tts: return "Leer en voz alta"; case .paste: return "Pasar ajustes"
+        case .stickers: return "Stickers"; case .canvas: return "Formato y fondo"; case .beats: return "Ritmo"; case .kfEase: return "Curva del movimiento"; case .slip: return "Deslizar contenido"; case .marco: return "Marco del clip"; case .marcoTodo: return "Marco del vídeo"; case .tts: return "Leer en voz alta"; case .paste: return "Pasar ajustes"; case .looks: return "Mis looks"
         }
     }
     var height: CGFloat {
         switch self {
         case .volume: return 196; case .opacity, .slip: return 112; case .kfEase, .beats: return 130; case .paste: return 190; case .adjust, .layerAdjust: return 400; case .marco, .marcoTodo: return 330; case .filters, .layerFilters: return 346
-        case .effects, .layerEffects, .film, .layerFilm, .transition: return 366; case .speed: return 430; case .textEdit, .captionStyle: return 330; case .anim, .cutout, .chroma, .mask: return 270; case .captions: return 290
+        case .effects, .layerEffects, .film, .layerFilm, .transition, .looks: return 366; case .speed: return 430; case .textEdit, .captionStyle: return 330; case .anim, .cutout, .chroma, .mask: return 270; case .captions: return 290
         case .sfx, .stickers, .tts: return 330; default: return 230
         }
     }
@@ -87,6 +87,7 @@ final class Baker: ObservableObject {
             case .effects: c.fx.removeAll { !Catalog.analog($0) }
             case .filters: c.filter = nil
             case .marco: c.marco = nil
+            case .looks: Look.quita(&c)
             default: break
             }
         }
@@ -178,6 +179,7 @@ struct PanelView: View {
             case .adjust: return all { $0.adjust = c.adjust }
             case .filters: return all { $0.filter = c.filter }
             case .marco: return all { $0.marco = c.marco }
+            case .looks: return Look.tiene(c) ? all { Look("", c).pon(&$0) } : nil
             case .effects, .film: return all { $0.fx = c.fx }
             case .transition: return { m.edit { q in for i in q.main.indices.dropLast() { q.main[i].trans = c.trans } } }
             case .volume: return all { if $0.kfs.isEmpty { $0.volume = c.volume } }
@@ -192,6 +194,7 @@ struct PanelView: View {
         case .volume: VolumePanel(m: m)
         case .speed: SpeedPanel(m: m, player: m.player).id(m.sel)
         case .paste: PastePanel(m: m)
+        case .looks: LooksPanel(m: m, baker: baker)
         case .adjust, .layerAdjust: AdjustPanel(m: m)
         case .filters: FilterPanel(baker: baker, on: m.clip?.filter) { f, k in m.editClip(k) { $0.filter = f } }
         case .layerFilters: FilterPanel(baker: baker, on: m.layerFX?.filter) { f, k in
@@ -284,7 +287,7 @@ struct SpeedPanel: View {
             HStack {
                 Button { play() } label: { Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.system(size: 19, weight: .bold)).frame(width: 48, height: 40) }.accessibilityLabel(player.playing ? "Pausa" : "Reproducir")
                 Spacer()
-                Button { m.panel = nil } label: { Image(systemName: "checkmark").font(.system(size: 18, weight: .heavy)).frame(width: 48, height: 40) }.accessibilityLabel("Hecho")
+                Button { m.panel = nil; if m.clip?.fluidoCorto ?? false { m.fluida(true) } } label: { Image(systemName: "checkmark").font(.system(size: 18, weight: .heavy)).frame(width: 48, height: 40) }.accessibilityLabel("Hecho")
             }
         }.font(.system(size: 13, weight: .semibold).monospacedDigit()).padding(.horizontal, 8).padding(.top, 8)
     }
@@ -304,6 +307,11 @@ struct SpeedPanel: View {
             Slider(value: Binding(get: { log10(v) }, set: { x in var n = pow(10, x); for s in [0.25, 0.5, 1, 2, 3, 5, 10] where abs(log10(s) - x) < 0.03 { n = s }; if n == 1, draft != 1 { m.haptic.selectionChanged() }; draft = n }), in: -1...(isClip ? 2 : 1)) { e in if !e, let n = draft { set(n); draft = nil } }.padding(.horizontal, 24)
             HStack(spacing: 8) { ForEach([0.3, 0.5, 1, 1.5, 2, 3, 5, 10], id: \.self) { s in Button { set(s) } label: { Text(String(format: "%g×", s)).font(.system(size: 13, weight: .bold)).frame(maxWidth: .infinity).frame(height: 36).background(abs(v - s) < 0.01 ? Color.white : .chip, in: Capsule()).foregroundStyle(abs(v - s) < 0.01 ? .black : .white) } } }.padding(.horizontal, 14).buttonStyle(.plain)
             Toggle("Mantener el tono de voz", isOn: Binding(get: { c?.keepPitch ?? m.audio?.keepPitch ?? true }, set: { v in if isClip { m.editClip { $0.keepPitch = v } } else { m.editAudio { $0.keepPitch = v } } })).font(.system(size: 14, weight: .medium)).tint(Color.acc).padding(.horizontal, 20)
+            if let c, c.media.kind == .video, v < 0.995 {
+                Toggle(isOn: Binding(get: { c.fluido != nil }, set: { m.fluida($0) })) {
+                    VStack(alignment: .leading, spacing: 2) { Text("Cámara lenta fluida").font(.system(size: 14, weight: .medium)); Text(c.fluidoCorto ? "Al cerrar se crean los fotogramas que faltan" : "Crea los fotogramas que faltan para que no vaya a saltos").font(.system(size: 11)).foregroundStyle(.gray) }
+                }.tint(Color.acc).padding(.horizontal, 20).disabled(draft != nil).accessibilityLabel("Cámara lenta fluida")
+            }
         }
     }
     func set(_ s: Double) { if m.clip != nil { m.editClip { $0.speed = s; $0.curve = nil; $0.curveName = nil } } else { m.editAudio { $0.speed = s } } }
@@ -335,8 +343,9 @@ struct SpeedPanel: View {
                 m.haptic.selectionChanged(); cambia(p, en: h)
             } label: { Label(cerca == nil ? "Añadir punto" : "Quitar punto", systemImage: cerca == nil ? "plus" : "minus").font(.system(size: 15, weight: .bold)).frame(maxWidth: .infinity).frame(height: 44).background(Color.chip, in: RoundedRectangle(cornerRadius: 12)).opacity(punta ? 0.35 : 1) }.disabled(punta).padding(.horizontal, 20)
             HStack {
-                Button { if let p = SpeedMap.presets.first(where: { $0.0 == c.curveName }) ?? SpeedMap.presets.last { cambia(p.2, en: h) } } label: { Label("Restablecer curva", systemImage: "arrow.counterclockwise") }
+                Button { if let p = SpeedMap.presets.first(where: { $0.0 == c.curveName }) ?? SpeedMap.presets.last { cambia(p.2, en: h) } } label: { Label("Restablecer", systemImage: "arrow.counterclockwise") }
                 Spacer()
+                if c.masLento < 0.995 { Button { m.fluida(c.fluido == nil || c.fluidoCorto) } label: { Label("Fluida", systemImage: c.fluido == nil ? "circle" : c.fluidoCorto ? "arrow.triangle.2.circlepath" : "checkmark.circle.fill").foregroundStyle(c.fluido == nil ? .white : Color.acc) }.accessibilityLabel("Cámara lenta fluida"); Spacer() }
                 Button { lista = true } label: { Label("Plantillas", systemImage: "square.grid.2x2") }
             }.font(.system(size: 13, weight: .semibold)).padding(.horizontal, 26).frame(height: 30).padding(.bottom, 6)
         }.buttonStyle(.plain)

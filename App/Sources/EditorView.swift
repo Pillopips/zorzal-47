@@ -57,18 +57,21 @@ struct MediaPicker: UIViewControllerRepresentable {
 /// El del sistema, pidiendo una copia: funciona igual con la app instalada por Sideloadly y baja de iCloud lo que haga falta
 final class Archivos: NSObject, UIDocumentPickerDelegate {
     private static var vivo: Archivos?
-    private let f: (URL) -> Void
-    private init(_ f: @escaping (URL) -> Void) { self.f = f }
-    @MainActor static func elegir(_ t: [UTType], _ f: @escaping (URL) -> Void) {
-        let v = UIDocumentPickerViewController(forOpeningContentTypes: t, asCopy: true), d = Archivos(f)
+    private let f: (URL?) -> Void
+    private init(_ f: @escaping (URL?) -> Void) { self.f = f }
+    @MainActor static func elegir(_ t: [UTType], _ f: @escaping (URL) -> Void) { ensena(UIDocumentPickerViewController(forOpeningContentTypes: t, asCopy: true)) { if let u = $0 { f(u) } } }
+    /// Mueve un archivo ya hecho a donde se elija. `f` dice si se ha guardado
+    @MainActor static func guardar(_ u: URL, _ f: @escaping (Bool) -> Void) { ensena(UIDocumentPickerViewController(forExporting: [u], asCopy: false)) { f($0 != nil) } }
+    @MainActor private static func ensena(_ v: UIDocumentPickerViewController, _ f: @escaping (URL?) -> Void) {
+        let d = Archivos(f)
         vivo = d; v.delegate = d; v.allowsMultipleSelection = false; v.shouldShowFileExtensions = true; v.overrideUserInterfaceStyle = .dark
         let w = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
         var top = (w.first { $0.isKeyWindow } ?? w.first)?.rootViewController
         while let n = top?.presentedViewController, !n.isBeingDismissed { top = n }
         top?.present(v, animated: true)
     }
-    func documentPicker(_ c: UIDocumentPickerViewController, didPickDocumentsAt u: [URL]) { Self.vivo = nil; if let x = u.first { f(x) } }
-    func documentPickerWasCancelled(_ c: UIDocumentPickerViewController) { Self.vivo = nil }
+    func documentPicker(_ c: UIDocumentPickerViewController, didPickDocumentsAt u: [URL]) { Self.vivo = nil; f(u.first) }
+    func documentPickerWasCancelled(_ c: UIDocumentPickerViewController) { Self.vivo = nil; f(nil) }
 }
 
 // MARK: - Vista previa con gestos
@@ -451,6 +454,7 @@ struct Toolbar: View {
         ToolButton(icon: "trash", name: "Eliminar") { m.delete() }
         ToolButton(icon: "doc.on.doc", name: "Copiar ajustes") { m.copiado = m.clip; m.panel = .paste }
         ToolButton(icon: "camera.filters", name: "Filtros", on: c?.filter != nil) { m.panel = .filters }
+        ToolButton(icon: "bookmark", name: "Looks") { m.panel = .looks }
         ToolButton(icon: "film", name: "Película", on: c?.fx.contains { PanelView.analog($0) } ?? false) { m.panel = .film }
         ToolButton(icon: "sparkles", name: "Efectos", on: c?.fx.contains { !PanelView.analog($0) } ?? false) { m.panel = .effects }
         ToolButton(icon: "figure.walk.motion", name: "Animación", on: c?.animIn != nil || c?.animOut != nil || c?.animLoop != nil) { m.panel = .anim }

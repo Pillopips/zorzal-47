@@ -1,0 +1,26 @@
+[
+  {"v": "0.8", "t": [
+    "Copia de seguridad: guarda un proyecto o todos en Archivos o iCloud Drive, con sus vídeos, y recupéralos cuando quieras.",
+    "Looks completos: guarda con un nombre el filtro, la película, el grano y los ajustes de un clip, y ponlos de un toque en otro o en todos.",
+    "Cámara lenta fluida: la app crea los fotogramas que faltan para que lo lento no vaya a saltos. Está en Velocidad y se puede quitar.",
+    "La versión se ve junto a «Proyectos», con las novedades y un aviso cuando hay otra más nueva."
+  ]},
+  {"v": "0.7.1", "t": [
+    "VX1000: los cielos ya no se van a morado, el suelo en sombra no sale violeta y la camiseta blanca se queda blanca.",
+    "VX1000: hierba y vallas sin rayas raras, y el color no cambia al mover la cámara."
+  ]},
+  {"v": "0.7", "t": [
+    "VX1000 rehecho entero, imitando el recorrido de la luz en la cámara, con menos quemado y un control para quitarlo.",
+    "Nuevos: VX1000 arena, atardecer, noche, 4:3 y ojo de pez suave.",
+    "Estela de las luces fuertes, como en la cinta."
+  ]},
+  {"v": "0.6", "t": [
+    "Primer look VX1000, en Película → Cinta."
+  ]},
+  {"v": "0.5", "t": [
+    "Al recortar un clip ves el borde con sus filtros y efectos, y lo que va encima sigue pegado a su sitio.",
+    "Velocidad y Ajustar rehechos, con curvas, ruedas, tonos y piel. Puedes guardar tus ajustes.",
+    "Las transiciones se enseñan solas al elegirlas y la vista previa va más fluida.",
+    "Pantalla completa, copiar ajustes entre clips y VHS limpio."
+  ]}
+]
