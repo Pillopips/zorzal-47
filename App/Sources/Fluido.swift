@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreML
 import CoreImage
+import Accelerate
 
 /// Cámara lenta fluida: inventa los fotogramas que faltan entre dos de verdad.
 /// El modelo (RIFE 4.17, licencia MIT, `tools/fluido.py`) dice, en pequeño, de dónde viene cada punto; la mezcla se hace con los fotogramas a tamaño completo (`Fluido.metal`).
@@ -50,18 +51,39 @@ final class Fluido {
     func entre(_ a: Foto, _ b: Foto, _ t: Double, _ to: CVPixelBuffer) throws {
         let ta = try MLMultiArray(shape: [1, 1, 1, 1], dataType: .float32); ta[0] = NSNumber(value: t)
         let o = try net.prediction(from: MLDictionaryFeatureProvider(dictionary: ["a": MLFeatureValue(pixelBuffer: a.chica), "b": MLFeatureValue(pixelBuffer: b.chica), "t": MLFeatureValue(multiArray: ta)]))
-        guard let f0 = o.featureValue(for: "f0")?.multiArrayValue, let f1 = o.featureValue(for: "f1")?.multiArrayValue, let x = Self.mapa(f0), let y = Self.mapa(f1),
-              let r = R.fluido(a.img, b.img, x, y) else { throw Fail("No se pudo crear el fotograma") }
+        guard let f0 = o.featureValue(for: "f0")?.multiArrayValue, let f1 = o.featureValue(for: "f1")?.multiArrayValue else { throw Fail("El modelo no ha contestado") }
+        guard let x = Self.mapa(f0), let y = Self.mapa(f1) else { throw Fail("Respuesta desconocida del modelo: \(f0.shape) \(f0.strides) \(f0.dataType.rawValue)") }
+        guard let r = R.fluido(a.img, b.img, x, y) else { throw Fail("No se pudo crear el fotograma") }
         let alto = CVPixelBufferGetHeight(to) > CVPixelBufferGetWidth(to), q = alto ? Self.enCero(r.oriented(.left)) : r
         CVBufferPropagateAttachments(a.pb, to)      // mismo color que los de al lado: si no, parpadearía
         R.ctx.render(q, to: to, bounds: CGRect(x: 0, y: 0, width: CVPixelBufferGetWidth(to), height: CVPixelBufferGetHeight(to)), colorSpace: nil)
     }
-    /// La salida del modelo (1 × alto × ancho × 4) como imagen de medios decimales
+    /// La salida del modelo (1 × alto × ancho × 4) como imagen de medios decimales. Cada chip la deja en memoria con su propio relleno entre puntos: se copia según lo que diga
     private static func mapa(_ m: MLMultiArray) -> CIImage? {
-        let st = m.strides.map(\.intValue); guard m.dataType == .float16, m.count == W * H * 4, st.count == 4, st[3] == 1, st[2] == 4 else { return nil }
-        let bp = st[1] * 2, d = m.withUnsafeBytes { Data(bytes: $0.baseAddress!, count: min($0.count, bp * H)) }
-        guard d.count >= bp * (H - 1) + W * 8 else { return nil }
-        return CIImage(bitmapData: d.count < bp * H ? d + Data(count: bp * H - d.count) : d, bytesPerRow: bp, size: CGSize(width: W, height: H), format: .RGBAh, colorSpace: nil)
+        let st = m.strides.map(\.intValue), sh = m.shape.map(\.intValue)
+        guard sh.count == 4, sh[1] == Self.H, sh[2] == Self.W, sh[3] == 4 else { return nil }
+        let W = Self.W, H = Self.H; var d = Data(count: W * H * 8)
+        let ok: Bool = d.withUnsafeMutableBytes { o in
+            guard let q = o.bindMemory(to: UInt16.self).baseAddress else { return false }
+            return m.withUnsafeBytes { r -> Bool in
+                guard let b = r.baseAddress else { return false }
+                switch m.dataType {
+                case .float16:
+                    let p = b.assumingMemoryBound(to: UInt16.self)
+                    for y in 0..<H { for x in 0..<W { let i = y * st[1] + x * st[2], k = (y * W + x) * 4; q[k] = p[i]; q[k + 1] = p[i + st[3]]; q[k + 2] = p[i + 2 * st[3]]; q[k + 3] = p[i + 3 * st[3]] } }
+                    return true
+                case .float32:
+                    let p = b.assumingMemoryBound(to: Float.self); var f = [Float](repeating: 0, count: W * H * 4)
+                    for y in 0..<H { for x in 0..<W { for c in 0..<4 { f[(y * W + x) * 4 + c] = p[y * st[1] + x * st[2] + c * st[3]] } } }
+                    return f.withUnsafeMutableBytes { g in
+                        var s = vImage_Buffer(data: g.baseAddress, height: vImagePixelCount(H), width: vImagePixelCount(W * 4), rowBytes: W * 16), t = vImage_Buffer(data: UnsafeMutableRawPointer(q), height: vImagePixelCount(H), width: vImagePixelCount(W * 4), rowBytes: W * 8)
+                        return vImageConvert_PlanarFtoPlanar16F(&s, &t, 0) == kvImageNoError
+                    }
+                default: return false
+                }
+            }
+        }
+        return ok ? CIImage(bitmapData: d, bytesPerRow: W * 8, size: CGSize(width: W, height: H), format: .RGBAh, colorSpace: nil) : nil
     }
 
     // MARK: Cuántos hacen falta
