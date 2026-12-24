@@ -70,8 +70,8 @@ struct CutUse: Codable, Hashable {
 }
 
 /// Vídeo con los fotogramas inventados para la cámara lenta: mismos tiempos que el original desde el segundo `from`.
-/// `pasos`: en cuántas partes se ha dividido cada hueco entre dos fotogramas de verdad (una cifra hexadecimal por hueco)
-struct FluidoUse: Codable, Hashable { var file: String; var from: Double; var dur: Double; var pasos: String; var fps = 30.0 }
+/// `pasos`: en cuántas partes se ha dividido cada hueco entre dos fotogramas de verdad (una cifra hexadecimal por hueco), empezando en el fotograma del segundo `ini`
+struct FluidoUse: Codable, Hashable { var file: String; var from: Double; var dur: Double; var pasos: String; var fps = 30.0; var ini: Double? = nil }
 
 struct OriginalMedia: Codable, Hashable { var media: MediaRef; var srcStart: Double; var srcDur: Double }
 

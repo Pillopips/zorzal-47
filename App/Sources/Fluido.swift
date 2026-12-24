@@ -89,7 +89,7 @@ final class Fluido {
             while !inp.isReadyForMoreMediaData { try Task.checkCancellation(); if wr.status == .failed { throw wr.error ?? Fail("No se pudo guardar") }; try await Task.sleep(nanoseconds: 1_000_000) }
             if !ad.append(b, withPresentationTime: T(max(0, t - from))) { throw wr.error ?? Fail("No se pudo guardar") }
         }
-        var ant: (Foto, Double)?, pasos = "", creados = 0
+        var ant: (Foto, Double)?, pasos = "", ini: Double?
         while let sb = out.copyNextSampleBuffer() {
             try Task.checkCancellation()
             guard let pb = CMSampleBufferGetImageBuffer(sb) else { continue }
@@ -101,16 +101,16 @@ final class Fluido {
                     var o: CVPixelBuffer?; if let pool { CVPixelBufferPoolCreatePixelBuffer(nil, pool, &o) }
                     guard let o else { throw Fail("Sin memoria") }
                     try autoreleasepool { try f.entre(a, x, Double(j) / Double(n), o) }
-                    try await mete(o, t0 + (t - t0) * Double(j) / Double(n)); creados += 1
+                    try await mete(o, t0 + (t - t0) * Double(j) / Double(n))
                 }
             }
-            try await mete(pb, t); ant = (x, t); progress(min(1, (t - from) / max(0.05, end - from)))
+            try await mete(pb, t); ant = (x, t); ini = ini ?? t; progress(min(1, (t - from) / max(0.05, end - from)))
         }
         if rd.status == .failed { throw rd.error ?? Fail("No se pudo leer el vídeo") }
         inp.markAsFinished(); await wr.finishWriting()
         guard wr.status == .completed, let u = ant?.1 else { throw wr.error ?? Fail("No se pudieron crear los fotogramas") }
         ok = true
-        return FluidoUse(file: name, from: from, dur: u - from + 1 / max(1, origen), pasos: pasos, fps: fps)
+        return FluidoUse(file: name, from: from, dur: u - from + 1 / max(1, origen), pasos: pasos, fps: fps, ini: ini)
     }
 }
 
