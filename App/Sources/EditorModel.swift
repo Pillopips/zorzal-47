@@ -131,7 +131,7 @@ final class EditorModel: ObservableObject {
     /// Enciende «En todos» con lo que haya que repartir, o lo apaga y los demás clips vuelven a lo suyo
     func todos(_ f: ((inout Project) -> Void)?) {
         haptic.selectionChanged()
-        if let f { antesTodos = p; enTodos = true; edit(f); return }
+        if let f { antesTodos = p; enTodos = true; edit(nil, f); return }
         enTodos = false
         guard let a = antesTodos else { return }
         antesTodos = nil; let d = Dictionary(a.main.map { ($0.id, $0) }, uniquingKeysWith: { x, _ in x }), yo = sel?.id
