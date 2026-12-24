@@ -54,7 +54,7 @@ final class Toques: XCTestCase {
         toca("Eliminar"); sleep(1); XCTAssertEqual(app.state, .runningForeground)
     }
     func testVelocidad() {
-        p(0.42, 0.845).tap(); sleep(1); barra("Velocidad"); sleep(1); foto("e1-normal"); app.buttons["Curva"].firstMatch.tap(); sleep(1); foto("e2-plantillas")
+        p(0.42, 0.845).tap(); sleep(1); barra("Velocidad"); sleep(1); foto("e1-normal"); toca("0.3×"); sleep(3); foto("e1-lento"); toca("1×"); sleep(3); app.buttons["Curva"].firstMatch.tap(); sleep(1); foto("e2-plantillas")
         toca("Héroe"); sleep(3); foto("e3-curva"); p(0.2, 0.75).press(forDuration: 0.1, thenDragTo: p(0.37, 0.75)); sleep(2); foto("e4-linea")
         toca("Añadir punto"); sleep(2); foto("e5-punto"); toca("Quitar punto"); sleep(2); foto("e6-quitado"); toca("Reproducir"); sleep(3); foto("e7-reproduce"); toca("Hecho"); sleep(1); foto("e8-linea"); XCTAssertEqual(app.state, .runningForeground)
     }
@@ -75,6 +75,10 @@ final class Toques: XCTestCase {
     func testFiltros() {
         p(0.42, 0.845).tap(); sleep(1); barra("Filtros"); sleep(8); foto("h1-filtros"); toca("Recetas"); sleep(4); toca("Gold 200"); sleep(2); foto("h2-receta"); toca("Hecho"); sleep(1)
         barra("Aspecto"); foto("h3-grupo"); barra("Marco"); sleep(6); toca("Polaroid"); sleep(2); foto("h3-marco"); toca("Hecho"); sleep(1); XCTAssertEqual(app.state, .runningForeground)
+    }
+    func testSonidoEstable() {
+        p(0.42, 0.845).tap(); sleep(1); foto("k0-barra"); barra("Encuadre"); foto("k1-encuadre"); toca("Estabilizar"); sleep(1); foto("k2-estabilizar"); toca("Estabilizar este clip"); sleep(12); foto("k3-estabilizado"); mueve("Intensidad", 0.9); foto("k4-intensidad"); toca("Hecho"); sleep(1); toca("Volver"); sleep(1)
+        barra("Sonido"); foto("k5-sonido"); toca("Sonido VX1000"); sleep(1); foto("k6-vx"); toca("Poner el sonido VX1000"); sleep(8); foto("k7-vx-puesto"); toca("Hecho"); sleep(1); toca("Volver"); sleep(1); barra("Más"); foto("k8-mas"); XCTAssertEqual(app.state, .runningForeground)
     }
     func testCopiasLooks() {
         p(0.42, 0.845).tap(); sleep(1); barra("Looks"); sleep(2); foto("g1-looks"); toca("Guardar el look de este clip"); sleep(2); if app.buttons["Continue"].exists { p(0.5, 0.949).tap(); sleep(2) }; foto("g2-nombre")
