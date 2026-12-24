@@ -15,7 +15,11 @@ enum Copia {
 
     static func bytes(_ u: URL) -> Int { (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0 }
     static func texto(_ b: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(b), countStyle: .file) }
-    static func libre() -> Int { Int((try? Store.root.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage) ?? Int64.max / 4) }
+    /// Hay sistemas que contestan 0 a la primera pregunta: vale la mayor de las dos y, si no se sabe, se intenta
+    static func libre() -> Int {
+        let v = try? Store.root.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey]), n = max(Int(v?.volumeAvailableCapacityForImportantUsage ?? 0), v?.volumeAvailableCapacity ?? 0)
+        return n > 0 ? n : Int.max / 4
+    }
 
     /// Lo que hay que guardar: solo los archivos que el proyecto usa de verdad, más los LUT que lleve puestos
     static func piezas(_ ps: [Project], todo: Bool) -> [Pieza] {
