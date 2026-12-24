@@ -9,7 +9,7 @@ extension Panel {
         case .effects, .layerEffects: return "Efectos"; case .film, .layerFilm: return "Película y cinta"; case .anim: return "Animación"; case .cutout: return "Quitar fondo"; case .chroma: return "Croma"; case .mask: return "Máscara"
         case .blend: return "Fusión"; case .opacity: return "Opacidad"; case .transition: return "Transición"; case .textEdit: return "Texto"; case .captions: return "Subtítulos automáticos"
         case .captionStyle: return "Subtítulos"; case .voice: return "Grabar voz"; case .voiceFX: return "Efecto de voz"; case .audio: return "Audio"; case .sfx: return "Efectos de sonido"
-        case .stickers: return "Stickers"; case .canvas: return "Formato y fondo"; case .beats: return "Ritmo"; case .kfEase: return "Curva del movimiento"; case .slip: return "Deslizar contenido"; case .marco: return "Marco del clip"; case .marcoTodo: return "Marco del vídeo"; case .tts: return "Leer en voz alta"; case .paste: return "Pasar ajustes"; case .looks: return "Mis looks"
+        case .stickers: return "Stickers"; case .canvas: return "Formato y fondo"; case .beats: return "Ritmo"; case .kfEase: return "Curva del movimiento"; case .slip: return "Deslizar contenido"; case .marco: return "Marco del clip"; case .marcoTodo: return "Marco del vídeo"; case .tts: return "Leer en voz alta"; case .paste: return "Pasar ajustes"; case .looks: return "Mis looks"; case .estab: return "Estabilizar"
         }
     }
     var height: CGFloat {
@@ -195,6 +195,7 @@ struct PanelView: View {
         case .speed: SpeedPanel(m: m, player: m.player).id(m.sel)
         case .paste: PastePanel(m: m)
         case .looks: LooksPanel(m: m, baker: baker)
+        case .estab: EstablePanel(m: m)
         case .adjust, .layerAdjust: AdjustPanel(m: m)
         case .filters: FilterPanel(baker: baker, on: m.clip?.filter) { f, k in m.editClip(k) { $0.filter = f } }
         case .layerFilters: FilterPanel(baker: baker, on: m.layerFX?.filter) { f, k in

@@ -362,8 +362,8 @@ final class Player: NSObject, ObservableObject {
         drawing = true
         rq.async { [weak self] in
             guard let s = self else { return }
-            let (src, _) = PreviewHub.shared.get()
-            let t = s.time
+            let (src, visto) = PreviewHub.shared.get()
+            let t = abs(visto - s.time) < 0.04 ? visto : s.time        // el instante exacto de esa imagen: lo necesita el estabilizado
             autoreleasepool {
                 if let pb = s.buffer(plan.size) {
                     let img = Renderer.shared.frame(plan, at: min(t, plan.duration - 0.001)) { src[$0] }

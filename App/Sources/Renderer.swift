@@ -84,8 +84,7 @@ final class Renderer {
         func scene(_ i: Int) -> CIImage {
             let c = p.main[i]
             var bg = CIImage(color: ci(p.canvas.color)).cropped(to: R)
-            let img = clipSource(c, plan, source)
-            let lt = min(max(0, t - plan.starts[i]), c.dur)
+            let lt = min(max(0, t - plan.starts[i]), c.dur), img = quieto(clipSource(c, plan, source), c, lt, plan)
             if p.canvas.bg == "borroso", let img {
                 let f = max(R.width / img.extent.width, R.height / img.extent.height) * 0.25
                 let small = img.transformed(by: .init(scaleX: f, y: f))
@@ -106,7 +105,7 @@ final class Renderer {
         } else if let i = active.first { out = scene(i) } else { out = CIImage(color: ci(p.main.isEmpty ? p.canvas.color : .black)).cropped(to: R) }
 
         for c in p.overlays.sorted(by: { $0.lane < $1.lane }) where t >= c.start - 1e-4 && t < c.start + c.dur - 1e-4 {
-            if let img = clipSource(c, plan, source), let l = layer(c, img, t - c.start, plan, source) { out = blend(l, over: out, c.blend, R) }
+            if let img = quieto(clipSource(c, plan, source), c, t - c.start, plan), let l = layer(c, img, t - c.start, plan, source) { out = blend(l, over: out, c.blend, R) }
         }
         for l in p.layers.sorted(by: { $0.lane < $1.lane }) where t >= l.start - 1e-4 && t < l.start + l.dur - 1e-4 {
             if let f = l.fx { out = effect(out, f, t - l.start) }
@@ -122,6 +121,11 @@ final class Renderer {
     }
 
     // MARK: Un clip
+    /// La imagen del clip ya estabilizada, si lo está
+    func quieto(_ i: CIImage?, _ c: Clip, _ t: Double, _ plan: RenderPlan) -> CIImage? {
+        guard let i, c.estab != nil, plan.sueltas[c.id] == nil else { return i }
+        return Estable.shared.aplica(i, c, t, plan.dir)
+    }
     func clipSource(_ c: Clip, _ plan: RenderPlan, _ source: (CMPersistentTrackID) -> CVPixelBuffer?) -> CIImage? {
         if let i = plan.sueltas[c.id] { return i }
         if c.media.kind == .photo { return photo(plan.dir.appendingPathComponent(c.media.file)) }
@@ -179,6 +183,7 @@ final class Renderer {
             var m = CIImage(cvPixelBuffer: mb).oriented(forExifOrientation: Int32(c.media.orientation))
             m = m.transformed(by: .init(translationX: -m.extent.minX, y: -m.extent.minY))
             m = m.transformed(by: .init(scaleX: E.width / m.extent.width, y: E.height / m.extent.height))
+            m = quieto(m, c, t, plan) ?? m
             let mm = prep(m)
             if k.stroke != "no" {
                 let kind: Double = k.stroke == "sombra" ? 4 : k.stroke == "neon" ? 3 : k.stroke == "doble" ? 2 : 1

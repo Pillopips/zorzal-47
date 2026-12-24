@@ -73,6 +73,9 @@ struct CutUse: Codable, Hashable {
 /// `pasos`: en cuántas partes se ha dividido cada hueco entre dos fotogramas de verdad (una cifra hexadecimal por hueco)
 struct FluidoUse: Codable, Hashable { var file: String; var from: Double; var dur: Double; var pasos: String; var fps = 30.0 }
 
+/// Estabilizado: archivo con lo medido (de `from` a `hasta`, en segundos del original) e intensidad
+struct EstabUse: Codable, Hashable { var file: String; var k = 0.4; var from = 0.0; var hasta = 0.0 }
+
 struct OriginalMedia: Codable, Hashable { var media: MediaRef; var srcStart: Double; var srcDur: Double }
 
 struct Clip: Codable, Hashable, Identifiable {
@@ -114,6 +117,7 @@ struct Clip: Codable, Hashable, Identifiable {
     var sticker = false
     // Lo añadido después de la 0.7 va opcional: así se abren los proyectos antiguos
     var fluido: FluidoUse? = nil    // cámara lenta fluida
+    var estab: EstabUse? = nil      // estabilizar
 
     var dur: Double {
         if media.kind == .photo { return max(0.1, srcDur) }

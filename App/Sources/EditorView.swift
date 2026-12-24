@@ -467,6 +467,7 @@ struct Toolbar: View {
         ToolButton(icon: "crop", name: "Recortar") { crop = true }
         ToolButton(icon: "arrow.left.and.right.righttriangle.left.righttriangle.right", name: "Reflejar", on: c?.flipH ?? false) { m.editClip { $0.flipH.toggle() } }
         ToolButton(icon: "arrow.up.left.and.arrow.down.right", name: c?.fill ?? false ? "Encajar" : "Rellenar", on: c?.fill ?? false) { m.editClip { $0.fill.toggle(); $0.xf.x = 0; $0.xf.y = 0; $0.xf.scale = 1 } }
+        if v { ToolButton(icon: "gyroscope", name: "Estabilizar", on: c?.estab != nil) { m.panel = .estab } }
         if v { ToolButton(icon: "snowflake", name: "Congelar") { m.freeze() } }
         if v { ToolButton(icon: "backward.fill", name: "Invertir", on: c?.reversedFrom != nil) { m.reverse() } }
         if v { ToolButton(icon: "waveform.badge.mic", name: "Efecto voz", on: c?.voiceFX != nil) { m.panel = .voiceFX } }

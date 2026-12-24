@@ -9,7 +9,7 @@ enum Sel: Hashable { case main(String), overlay(String), text(String), audio(Str
 
 enum Panel: String, Identifiable { var id: String { rawValue }
     case volume, speed, adjust, filters, effects, layerEffects, film, layerFilm, layerFilters, layerAdjust, anim, cutout, chroma, mask, blend, opacity, transition
-    case marco, marcoTodo, looks
+    case marco, marcoTodo, looks, estab
     case textEdit, captions, captionStyle, voice, voiceFX, audio, sfx, stickers, canvas, beats, kfEase, slip, tts, paste
 }
 
@@ -322,7 +322,7 @@ final class EditorModel: ObservableObject {
             try Task.checkCancellation()
             if replace, let m = r.first, let c = clip { let d = c.dur
                 editClip { c in
-                    c.media = m; c.srcStart = 0; c.reversedFrom = nil; c.cut = nil; c.fluido = nil; c.audioFile = nil; c.voiceFX = nil; c.enhance = false; c.curve = nil
+                    c.media = m; c.srcStart = 0; c.reversedFrom = nil; c.cut = nil; c.fluido = nil; c.estab = nil; c.audioFile = nil; c.voiceFX = nil; c.enhance = false; c.curve = nil
                     c.srcDur = m.kind == .photo ? d : min(m.duration, d * c.speed)
                 }
             } else if overlay { addOverlay(r) } else { addMain(r) }
@@ -550,8 +550,10 @@ final class EditorModel: ObservableObject {
         let l = localT, src = SpeedMap.source(c, l), u = dir.appendingPathComponent(c.media.file)
         run("Congelando…") { [self] _ in
             guard let i = await Media.still(u, min(src, c.media.duration - 0.03)) else { throw Fail("No se pudo sacar el fotograma") }
-            let m = try Media.save(i, to: dir, png: false)
-            var f = c; f.id = newID(); f.media = m; f.srcStart = 0; f.srcDur = 2; f.speed = 1; f.curve = nil; f.cut = nil; f.fluido = nil; f.kfs = []; f.xf = kfValue(c.kfs, base: c.xf, at: l); f.trans = nil; f.animIn = nil; f.animOut = nil; f.reversedFrom = nil; f.audioFile = nil
+            // Si el clip está estabilizado, la foto tiene que salir en el mismo sitio
+            var foto = i; if c.estab != nil, let cg = i.cgImage, let q = Renderer.shared.cg(Estable.shared.aplica(CIImage(cgImage: cg, options: [.colorSpace: NSNull()]), c, l, dir)) { foto = UIImage(cgImage: q) }
+            let m = try Media.save(foto, to: dir, png: false)
+            var f = c; f.id = newID(); f.media = m; f.srcStart = 0; f.srcDur = 2; f.speed = 1; f.curve = nil; f.cut = nil; f.fluido = nil; f.estab = nil; f.kfs = []; f.xf = kfValue(c.kfs, base: c.xf, at: l); f.trans = nil; f.animIn = nil; f.animOut = nil; f.reversedFrom = nil; f.audioFile = nil
             edit { q in
                 switch s {
                 case .main(let i): if let k = q.main.firstIndex(where: { $0.id == i }) { if let (a, b) = cutClip(q.main[k], at: l) { q.main.replaceSubrange(k...k, with: [a, f, b]) } else { q.main.insert(f, at: l < 0.1 ? k : k + 1) } }
@@ -564,10 +566,10 @@ final class EditorModel: ObservableObject {
     }
     func reverse() {
         guard let c = clip, c.media.kind == .video else { return }
-        if let o = c.reversedFrom { editClip { $0.media = o.media; $0.srcStart = o.srcStart; $0.srcDur = o.srcDur; $0.reversedFrom = nil; $0.cut = nil; $0.fluido = nil; $0.audioFile = nil }; return }
+        if let o = c.reversedFrom { editClip { $0.media = o.media; $0.srcStart = o.srcStart; $0.srcDur = o.srcDur; $0.reversedFrom = nil; $0.cut = nil; $0.fluido = nil; $0.estab = nil; $0.audioFile = nil }; return }
         run("Invirtiendo…") { [self] pr in
             let m = try await Media.reverse(c, dir: dir, progress: pr)
-            editClip { $0.reversedFrom = OriginalMedia(media: c.media, srcStart: c.srcStart, srcDur: c.srcDur); $0.media = m; $0.srcStart = 0; $0.srcDur = m.duration; $0.cut = nil; $0.fluido = nil; $0.audioFile = nil }
+            editClip { $0.reversedFrom = OriginalMedia(media: c.media, srcStart: c.srcStart, srcDur: c.srcDur); $0.media = m; $0.srcStart = 0; $0.srcDur = m.duration; $0.cut = nil; $0.fluido = nil; $0.estab = nil; $0.audioFile = nil }
         }
     }
     /// Crea (o quita) los fotogramas que faltan para que lo lento vaya fluido
@@ -577,6 +579,15 @@ final class EditorModel: ObservableObject {
         run("Creando los fotogramas que faltan…") { [self] pr in
             let f = try await Fluido.crea(c, dir: dir, fps: Double(max(30, p.fps)), progress: pr)
             if sel == id { editClip { $0.fluido = f }; toast = "Cámara lenta fluida lista. Si algo se deforma, quítala en Velocidad" }
+        }
+    }
+    /// Mide cómo se movió la cámara y pone el estabilizado (o lo quita)
+    func estabiliza(_ on: Bool) {
+        guard let c = clip, c.media.kind == .video, let id = sel else { return }
+        if !on { editClip { $0.estab = nil }; return }
+        run("Mirando cómo se mueve la cámara…") { [self] pr in
+            var e = try await Estable.mide(c, dir: dir, progress: pr); e.k = c.estab?.k ?? 0.4
+            if sel == id { editClip { $0.estab = e } }
         }
     }
     func cutout(_ mode: String, point: CGPoint? = nil) {
