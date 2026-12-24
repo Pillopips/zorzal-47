@@ -69,10 +69,6 @@ struct CutUse: Codable, Hashable {
     var invert = false
 }
 
-/// Vídeo con los fotogramas inventados para la cámara lenta: mismos tiempos que el original desde el segundo `from`.
-/// `pasos`: en cuántas partes se ha dividido cada hueco entre dos fotogramas de verdad (una cifra hexadecimal por hueco), empezando en el fotograma del segundo `ini`
-struct FluidoUse: Codable, Hashable { var file: String; var from: Double; var dur: Double; var pasos: String; var fps = 30.0; var ini: Double? = nil }
-
 /// Estabilizado: archivo con lo medido (de `from` a `hasta`, en segundos del original) e intensidad
 struct EstabUse: Codable, Hashable { var file: String; var k = 0.4; var from = 0.0; var hasta = 0.0 }
 
@@ -119,7 +115,6 @@ struct Clip: Codable, Hashable, Identifiable {
     var trans: TransUse? = nil      // transición hacia el siguiente clip
     var sticker = false
     // Lo añadido después de la 0.7 va opcional: así se abren los proyectos antiguos
-    var fluido: FluidoUse? = nil    // cámara lenta fluida
     var estab: EstabUse? = nil      // estabilizar
     var vxSon: SonidoVX? = nil      // sonido VX1000 (va dentro de audioFile, como los efectos de voz)
 
@@ -306,12 +301,6 @@ enum SpeedMap {
             o += d
         }
         return r
-    }
-    typealias Tramo = (src: Double, srcEnd: Double, out: Double, outEnd: Double)
-    /// Parte un tramo por a y b (segundos del original): antes, dentro y después, en orden
-    static func reparte(_ x: Tramo, _ a: Double, _ b: Double) -> [(tramo: Tramo, dentro: Bool)] {
-        let k = (x.outEnd - x.out) / max(1e-9, x.srcEnd - x.src), p = min(x.srcEnd, max(x.src, a)), q = max(p, min(x.srcEnd, b))
-        return [(x.src, p, false), (p, q, true), (q, x.srcEnd, false)].filter { $0.1 > $0.0 + 1e-6 }.map { (($0.0, $0.1, x.out + ($0.0 - x.src) * k, x.out + ($0.1 - x.src) * k), $0.2) }
     }
     /// De segundo dentro del clip (línea de tiempo) a segundo del original
     static func source(_ c: Clip, _ t: Double) -> Double {

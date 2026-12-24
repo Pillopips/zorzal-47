@@ -35,13 +35,7 @@ final class Estable {
         guard let p = camino(e, dir), let u = p.t.last, let p0 = p.t.first else { return nil }
         let s = min(u, max(p0, SpeedMap.source(c, t))) + 0.000025
         var a = 0, b = p.t.count - 1; while a < b { let m = (a + b + 1) / 2; if p.t[m] <= s { a = m } else { b = m - 1 } }
-        var f = 0.0
-        if let q = c.fluido, c.masLento < 0.995, s >= q.from, s <= q.from + q.dur, a + 1 < p.t.count {
-            // Con cámara lenta fluida lo que se ve puede ser un fotograma inventado, a medio camino entre dos
-            let i0 = p.t.firstIndex { $0 >= (q.ini ?? q.from) - 0.001 } ?? 0, i = q.pasos.index(q.pasos.startIndex, offsetBy: max(0, a - i0), limitedBy: q.pasos.endIndex)
-            if let i, i < q.pasos.endIndex, let n = q.pasos[i].hexDigitValue, n > 1 { f = floor((s - p.t[a]) / max(1e-6, p.t[a + 1] - p.t[a]) * Double(n)) / Double(n) }
-        }
-        func v(_ k: Int) -> Double { let x = Double(p.corr[a * 4 + k]); return f > 0 ? x + (Double(p.corr[a * 4 + 4 + k]) - x) * min(1, f) : x }
+        func v(_ k: Int) -> Double { Double(p.corr[a * 4 + k]) }
         return (v(0), v(1), v(2), v(3), p.zoom)
     }
     /// `t`: segundo dentro del clip. La imagen vuelve del mismo tamaño, ampliada lo justo para que no se vean los bordes

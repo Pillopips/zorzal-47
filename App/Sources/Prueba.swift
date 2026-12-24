@@ -152,7 +152,7 @@ enum Prueba {
 
     static func motor() async {
         let R = Renderer.shared
-        log(out.path); log("núcleos \(R.kernelCount) de \(Catalog.fx.filter { $0.kind == .simple }.count + Catalog.trans.count + 20)")
+        log(out.path); log("núcleos \(R.kernelCount) de \(Catalog.fx.filter { $0.kind == .simple }.count + Catalog.trans.count + 19)")
         let S = CGSize(width: 180, height: 320), a = small("f1.jpg", S), b = small("f2.jpg", S), full = CGSize(width: 540, height: 960), A = small("f2.jpg", full)
         func down(_ i: CIImage) -> CIImage { R.cg(i.cropped(to: CGRect(origin: .zero, size: full))).map { CIImage(cgImage: $0, options: [.colorSpace: NSNull()]).applyingFilter("CILanczosScaleTransform", parameters: ["inputScale": 1 / 3.0]) } ?? i }
         sheet("efectos", Catalog.fx.map { ($0.name, down(R.effect(A, FXUse(id: $0.id, k: $0.kind == .simple ? 0.75 : 1), 0.37))) }, 11, S)
@@ -233,32 +233,6 @@ enum Prueba {
             var q = Project(); q.main = [c]; let a = try await exporta(q, d, "tiembla-no.mp4"), t = Date(); c.estab = try await Estable.mide(c, dir: d) { _ in }
             let s = Date().timeIntervalSince(t); q.main = [c]; let b = try await exporta(q, d, "tiembla-si.mp4")
             return String(format: "medido en %.2f s, amplía %.3f · temblor antes %.2f, después %.2f milésimas del ancho", s, Estable.shared.zoom(c.estab!, d), a, b)
-        }
-        await test("fotogramas inventados") {
-            // Tres intermedios de un kickflip real, para compararlos con los que grabó el iPhone a 240
-            let (rd, o, _) = try await Media.reader(f("truco.mp4"), TR(0, 1), CGSize(width: 1920, height: 1080)); rd.startReading()
-            var pb: [CVPixelBuffer] = []; while let s = o.copyNextSampleBuffer(), pb.count < 18 { if let b = CMSampleBufferGetImageBuffer(s) { pb.append(b) } }
-            guard pb.count > 16 else { return "faltan fotogramas" }
-            let t0 = Date(), fl = try Fluido(), t1 = Date(), a = try fl.foto(pb[14]), b = try fl.foto(pb[15])
-            for k in [2, 4, 6] {
-                var x: CVPixelBuffer?; CVPixelBufferCreate(nil, 1920, 1080, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, [kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](), kCVPixelBufferMetalCompatibilityKey as String: true] as CFDictionary, &x)
-                guard let x else { return "sin memoria" }
-                try fl.entre(a, b, Double(k) / 8, x); if let c = Renderer.shared.cg(CIImage(cvPixelBuffer: x)) { try? UIImage(cgImage: c).jpegData(compressionQuality: 0.92)?.write(to: out.appendingPathComponent("inventado-\(112 + k).jpg")) }
-            }
-            for (n, q) in [(112, pb[14]), (120, pb[15])] { if let c = Renderer.shared.cg(CIImage(cvPixelBuffer: q)) { try? UIImage(cgImage: c).jpegData(compressionQuality: 0.92)?.write(to: out.appendingPathComponent("inventado-\(n).jpg")) } }
-            return String(format: "cargar %.1f s, tres fotogramas en %.1f s, corte %@", t1.timeIntervalSince(t0), Date().timeIntervalSince(t1), "\(Fluido.corte(a, b))")
-        }
-        if mac {
-        await test("cámara lenta") {
-            var c = Clip(media: try await Media.add(f("truco.mp4"), to: d)); c.srcStart = 0.25; c.srcDur = 0.45; c.speed = 0.25; c.fill = true
-            var q = Project(); q.main = [c]; q.canvas.ratio = "16:9"
-            func exporta(_ n: String) async throws { let u = try await Exporter().run(q, dir: d, res: 720, fps: 30, quality: 1) { _ in }; try? FileManager.default.removeItem(at: out.appendingPathComponent(n)); try FileManager.default.moveItem(at: u, to: out.appendingPathComponent(n)) }
-            try await exporta("lento-no.mp4")
-            let t = Date(), x = try await Fluido.crea(c, dir: d, fps: 30) { _ in }, s = Date().timeIntervalSince(t); c.fluido = x; q.main = [c]
-            try await exporta("lento-si.mp4"); try? FileManager.default.copyItem(at: d.appendingPathComponent(x.file), to: out.appendingPathComponent("fluido.mov"))
-            var l = c; l.speed = 0.1; var g = c; g.srcDur = 1.5
-            return String(format: "pasos %@, %.2f s desde %.2f, creado en %.1f s · corto: igual %@, más lento %@, más largo %@", x.pasos, x.dur, x.from, s, "\(c.fluidoCorto)", "\(l.fluidoCorto)", "\(g.fluidoCorto)")
-        }
         }
         await test("rendimiento") { await rendimiento(p, d) }
         await test("reproducir") {

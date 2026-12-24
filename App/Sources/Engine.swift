@@ -230,10 +230,7 @@ enum Builder {
             guard c.media.kind == .video, let s = await source(dir.appendingPathComponent(c.media.file)) else { return }
             let segs = SpeedMap.segments(c)
             if let v = s.video, let t = video(lane) {
-                if let f = c.fluido, c.masLento < 0.995, let fs = await source(dir.appendingPathComponent(f.file)), let fv = fs.video {
-                    // Donde hay fotogramas creados se usan; lo que se haya alargado después va con el original. Siempre en orden: insertar en medio empujaría lo de detrás
-                    for x in segs { for q in SpeedMap.reparte(x, f.from, f.from + f.dur) { insert(q.dentro ? fv : v, q.dentro ? fs.vr : s.vr, t, [q.tramo], at: start, shift: q.dentro ? f.from : 0) } }
-                } else { insert(v, s.vr, t, segs, at: start) }
+                insert(v, s.vr, t, segs, at: start)
                 plan.tracks[c.id] = t.trackID; need.append((start, start + c.dur, t.trackID))
             }
             if let k = c.cut, !k.matte.isEmpty, let m = await source(dir.appendingPathComponent(k.matte)), let mv = m.video, let t = video("m" + lane) {
