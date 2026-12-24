@@ -7,15 +7,6 @@ Después: Android y navegador.
 - IPA (enlace fijo): https://github.com/Pillopips/zorzal-47/releases/download/ultima/zorzal.ipa
 - Se instala con Sideloadly. iOS 17 o posterior.
 
-## Plan: 0.9 (aprobado)
-- **Sonido VX1000**, a juego con el look. Es factible: hay un micro comercial que lo imita con cuatro cápsulas y un procesador que copia el filtro de frecuencias y la compresión de la cámara (la parte del procesador es lo que se puede hacer en la app; la posición de las cápsulas, no).
-  - Estudiarlo como la imagen: medir el sonido de cintas reales (los originales de archive.org de más abajo y los vídeos de varios filmers), comparar con audio de iPhone de skate y ajustar a eso, no de memoria. Rodar, golpe de tabla, grind y ambiente por separado.
-  - Partes: filtro de frecuencias, compresión con su bombeo, 32 kHz y 12 bits, ruido de fondo y saturación en los golpes. Que lo que suene fuerte y limpio sea el golpe y las ruedas.
-  - Va en `Media.swift`, junto a los efectos de voz (ya procesan el audio del clip entero). Control de intensidad y botón aparte: no ponerlo solo al elegir el look, preguntarlo o que sea un interruptor en el panel del VX1000.
-  - Enseñarle ejemplos de antes/después para que los oiga antes de aplicarlo.
-- **Estabilizar** (recorta un poco los bordes): intensidad regulable. Cuidado con el ojo de pez: estabilizar antes de la lente.
-- **Ordenar los botones de un clip** (son 29): los más usados delante y el resto agrupado. Preguntarle cuáles usa más.
-
 No hacer sin que lo pida: más efectos, más stickers ni plantillas.
 Sigue sin confirmar en su iPhone: subtítulos automáticos, grabar voz, cámara de la app y fluidez con varios efectos. Va a montar un vídeo entero y apuntar lo que le frene.
 
@@ -27,7 +18,7 @@ Sigue sin confirmar en su iPhone: subtítulos automáticos, grabar voz, cámara 
 - Imágenes de prueba propias, nunca las del usuario.
 
 ## Dónde está cada cosa (`App/Sources`)
-- `Copia.swift`: copias de seguridad (zip propio) y su pantalla. `Novedades.swift` + `Resources/novedades.json`: versión, novedades y aviso. `Looks.swift`: looks completos. `Fluido.swift`/`.metal` + `Resources/ModeloFluido.mlpackage`: cámara lenta fluida.
+- `Copia.swift`: copias de seguridad (zip propio) y su pantalla. `Novedades.swift` + `Resources/novedades.json`: versión, novedades y aviso. `Looks.swift`: looks completos. `Fluido.swift`/`.metal` + `Resources/ModeloFluido.mlpackage`: cámara lenta fluida. `Estable.swift`: estabilizar.
 - `Nucleo.c`/`.h`: cálculo puro en C, sin nada de Apple (servirá en Android y en el navegador); se prueba aquí con gcc.
 - `Model.swift`: proyecto en JSON sin nada de iOS (formato para Android/web), curvas de velocidad, fotogramas clave, animaciones.
 - `Catalog.swift`: efectos, transiciones, filtros, textos y sonidos, con sus valores.
@@ -37,6 +28,14 @@ Sigue sin confirmar en su iPhone: subtítulos automáticos, grabar voz, cámara 
 - `Renderer.swift` pinta un fotograma; `TextRender.swift` los textos; `Engine.swift` monta, reproduce y exporta; `Media.swift` importa, quita fondo, invierte, voces, ritmo, subtítulos.
 - `EditorModel.swift` (acciones y deshacer), `TimelineView.swift`, `EditorView.swift`, `Panels.swift`, `Home.swift`, `Camera.swift`.
 - `Prueba.swift` y `Toques/`: pruebas automáticas; no van en el IPA.
+
+## Versión 0.9
+- **Botones de un clip**: delante Dividir, Ajustar, Película, Filtros y Volumen (los que dijo que más usa), luego Velocidad, Eliminar, Looks, Recortar y Copiar ajustes; el resto en cuatro grupos: Aspecto, Sonido, Encuadre y Más (`Toolbar.clip` y `delGrupo` en `EditorView.swift`).
+- **Estabilizar** (Encuadre): `pv_mueve` sigue unos 200 puntos entre fotogramas a 480 de lado y saca el movimiento del fondo por votación (los bordes cuentan más que el centro, donde está quien patina); `pv_suaviza` busca el camino más suave sin salirse del recorte. Lo medido se guarda en `estab-….json` y el camino se calcula al momento, así que la intensidad se mueve sin esperar. Se aplica a la imagen original antes que nada (`Renderer.quieto`): el ojo de pez va después. Hay que mover justo el fotograma que se ve: con el de al lado, tiembla.
+- **Sonido VX1000** (Sonido, o un interruptor dentro del look; nunca se pone solo): `pv_sonido_vx` en `Nucleo.c`, dentro de `audioFile` como los efectos de voz.
+  - Medido en archive.org: `318100` es la misma maniobra grabada con el «VX Mic» y con una VX1000 de verdad; `Eastcrust-Video-720p` de 1:55 a 2:45 es sonido natural de cinta. Comparado con 180 clips de skate de iPhone XR (repo LightningDrop/SkateboardML). En archive.org se puede leer el audio desde el navegador con `https://archive.org/cors/<id>/<archivo>`.
+  - Primera versión: el usuario dijo «me parece solo ganancia». Tenía razón: sonaba 9 dB más fuerte y la saturación aplastaba el chasquido del golpe. **Los ejemplos de sonido, siempre al mismo volumen.** Clavar el espectro medio no basta: hay que mirar golpe, cola y rodar por separado.
+  - Lo que da el carácter: golpes sin retumbe (en el móvil los graves mandan), chasquido entero (cresta 8 dB), cola más larga tras el golpe, rodar oscuro por encima de 6 kHz, volumen que se agacha y vuelve en medio segundo, y nada por encima de 15 kHz.
 
 ## Versión 0.8
 - **Copia de seguridad**: un `.zip` normal sin comprimir (`copia.json`, `Proyectos/<id>/…`, `LUT/`, y en la de todo `looks.json`, `ajustes.json`, `ideas.json`). Icono de la caja en Proyectos (todo / recuperar) y «Guardar copia» en los tres puntos de cada proyecto. Al recuperar nunca se pisa nada: si es igual se salta, si es distinto entra como «(copia)». Vale también si lo han vuelto a comprimir en un ordenador. Probado con archivos de más de 4 GB. **Si un clip gana un archivo nuevo, añadirlo a `Store.usados`**: de ahí salen la limpieza y las copias.
