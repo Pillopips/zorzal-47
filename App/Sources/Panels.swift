@@ -1079,19 +1079,19 @@ struct SonidoVXPanel: View {
     @State private var b: SonidoVX?
     var body: some View {
         if let v = b ?? m.clip?.vxSon {
-            fila("Intensidad", v.k, 0.2) { var x = v; x.k = $0; b = x }
-            fila("Golpes", v.golpe, 0) { var x = v; x.golpe = $0; b = x }
-            fila("Soplido", v.ruido, 0) { var x = v; x.ruido = $0; b = x }
+            fila("Intensidad", v.k, 0.2, 1.6) { var x = v; x.k = $0; b = x }
+            fila("Golpes", v.golpe, 0, 1) { var x = v; x.golpe = $0; b = x }
+            fila("Soplido", v.ruido, 0, 1) { var x = v; x.ruido = $0; b = x }
             BigButton(icon: "nosign", name: "Quitar") { b = nil; m.sonidoVX(nil) }.padding(.horizontal, 16)
         } else {
             BigButton(icon: "waveform", name: "Poner el sonido VX1000") { m.sonidoVX(SonidoVX()) { suena() } }.padding(.horizontal, 16).padding(.top, 6)
             Text("Como lo recogía el micro de la cámara: menos retumbe, las ruedas y los golpes delante y el volumen que respira después de cada golpe. No cambia la imagen.").font(.footnote).foregroundStyle(.gray).multilineTextAlignment(.center).padding(.horizontal, 30).padding(.top, 6)
         }
     }
-    func fila(_ n: String, _ v: Double, _ lo: Double, _ set: @escaping (Double) -> Void) -> some View {
+    func fila(_ n: String, _ v: Double, _ lo: Double, _ hi: Double, _ set: @escaping (Double) -> Void) -> some View {
         HStack(spacing: 12) {
             Text(n).font(.system(size: 13, weight: .medium)).frame(width: 82, alignment: .leading)
-            Slider(value: Binding(get: { v }, set: { set($0) }), in: lo...1) { e in if !e, let x = b { m.sonidoVX(x) { b = nil; suena() } } }.tint(.white).accessibilityLabel(n)
+            Slider(value: Binding(get: { v }, set: { set($0) }), in: lo...hi) { e in if !e, let x = b { m.sonidoVX(x) { b = nil; suena() } } }.tint(.white).accessibilityLabel(n)
             Text("\(Int((v * 100).rounded()))").font(.system(size: 12, weight: .semibold).monospacedDigit()).foregroundStyle(.gray).frame(width: 46, alignment: .trailing)
         }.padding(.horizontal, 16).frame(height: 40)
     }

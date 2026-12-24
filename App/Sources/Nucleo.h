@@ -15,8 +15,8 @@ int pv_mueve(const uint8_t *a, const uint8_t *b, int w, int h, const float *ant,
 /// asp: ancho / alto · k: intensidad de 0 a 1 · corr: n × 4, cómo hay que mover cada fotograma · devuelve cuánto hay que ampliar para que no se vean los bordes
 float pv_suaviza(const float *mov, const uint8_t *corte, int n, float asp, float fps, float k, float *corr);
 
-/// Sonido de la Sony DCR-VX1000 sobre n muestras en mono a fs. k: intensidad (0 a 1) · ruido: soplido de la cinta (0 a 1) · golpe: cuánto saltan los golpes (0 a 1)
-/// Medido en cintas de verdad y en la misma maniobra grabada con la cámara (ver ESTADO.md)
+/// Sonido de la Sony DCR-VX1000 sobre n muestras en mono a fs. k: intensidad (1 es lo medido; hasta 1,6 más marcado) · ruido: soplido de la cinta (0 a 1) · golpe: cuánto saltan los golpes (0 a 1)
+/// Medido en cintas de verdad y en la misma maniobra grabada con la cámara (ver ESTADO.md). Sale al mismo volumen que entra
 void pv_sonido_vx(float *x, int n, float fs, float k, float ruido, float golpe);
 
 #endif
