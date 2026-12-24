@@ -264,6 +264,7 @@ struct EditorView: View {
     @State private var full = false
     @State private var crop = false
     @State private var draw = false
+    @State private var grupo: String?
     enum Pick: Identifiable { case main, overlay, replace, sound; var id: Self { self } }
 
     init(_ p: Project) { _m = StateObject(wrappedValue: EditorModel(p)) }
@@ -294,7 +295,7 @@ struct EditorView: View {
                 PanelView(m: m, panel: p).id(p).frame(height: m.typing ? 104 : min(p.height, UIScreen.main.bounds.height * 0.52)).background(Color.panel, ignoresSafeAreaEdges: .bottom).clipShape(UnevenRoundedRectangle(topLeadingRadius: 16, topTrailingRadius: 16)).transition(.move(edge: .bottom))
             } else {
                 Timeline(model: m, onAdd: { pick = .main }).frame(height: 190)
-                if let p = m.panel { PanelView(m: m, panel: p).id(p).frame(height: p.height).background(Color.panel, ignoresSafeAreaEdges: .bottom) } else { Toolbar(m: m, pick: $pick, crop: $crop, draw: $draw).frame(height: 62) }
+                if let p = m.panel { PanelView(m: m, panel: p).id(p).frame(height: p.height).background(Color.panel, ignoresSafeAreaEdges: .bottom) } else { Toolbar(m: m, pick: $pick, crop: $crop, draw: $draw, grupo: $grupo).frame(height: 62) }
             }
             }
         }
@@ -302,6 +303,7 @@ struct EditorView: View {
         .ignoresSafeArea(.keyboard, edges: m.panel.map { [.adjust, .layerAdjust].contains($0) } ?? false ? .bottom : [])     // al escribir un número la pantalla no se aplasta
         .background((full ? Color.black : Color.ebg).ignoresSafeArea())
         .animation(.snappy(duration: 0.22), value: m.panel)
+        .onChange(of: m.sel) { _, s in if !(s?.isClip ?? false) { grupo = nil } }
         .preferredColorScheme(.dark).tint(.white)
         .overlay { if let b = m.busy { BusyView(text: b.text, k: b.k) { m.job?.cancel(); m.busy = nil } } }
         .overlay(alignment: .top) { if let t = m.toast { Text(t).font(.footnote.weight(.semibold)).multilineTextAlignment(.center).padding(.horizontal, 16).padding(.vertical, 11).background(.black.opacity(0.88), in: RoundedRectangle(cornerRadius: 14)).padding(.top, 54).padding(.horizontal, 24).transition(.opacity).task(id: t) { try? await Task.sleep(nanoseconds: 3_200_000_000); m.toast = nil } } }
@@ -414,16 +416,17 @@ struct Toolbar: View {
     @Binding var pick: EditorView.Pick?
     @Binding var crop: Bool
     @Binding var draw: Bool
+    @Binding var grupo: String?          // grupo de botones abierto en un clip
     var body: some View {
         HStack(spacing: 0) {
-            if m.sel != nil { Button { m.sel = nil } label: { Image(systemName: "chevron.left").font(.system(size: 18, weight: .bold)).frame(width: 36, height: 56) }.accessibilityLabel("Volver") }
-            ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 2) { tools }.padding(.horizontal, 4) }.id(m.sel == nil ? 0 : m.sel!.isClip ? 1 : 2)
+            if m.sel != nil { Button { if grupo != nil, m.sel!.isClip { grupo = nil } else { m.sel = nil } } label: { Image(systemName: "chevron.left").font(.system(size: 18, weight: .bold)).frame(width: 36, height: 56) }.accessibilityLabel("Volver") }
+            ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 2) { tools }.padding(.horizontal, 4) }.id(m.sel == nil ? "0" : m.sel!.isClip ? "1" + (grupo ?? "") : "2")
         }.foregroundStyle(.white)
     }
     @ViewBuilder var tools: some View {
         switch m.sel {
         case nil: general
-        case .main?, .overlay?, .trans?: clip
+        case .main?, .overlay?, .trans?: if grupo == nil { clip } else { delGrupo }
         case .text?: text
         case .audio?: audio
         case .layer?: layer
@@ -445,39 +448,56 @@ struct Toolbar: View {
         ToolButton(icon: "photo.artframe", name: "Marco", on: m.p.marco != nil) { m.panel = .marcoTodo }
         ToolButton(icon: "face.smiling", name: "Stickers") { m.panel = .stickers }
     }
+    /// Delante lo que más se usa; el resto, en cuatro grupos
     @ViewBuilder var clip: some View {
         let c = m.clip, v = c?.media.kind == .video
         ToolButton(icon: "square.split.2x1", name: "Dividir") { m.split() }
+        ToolButton(icon: "slider.horizontal.3", name: "Ajustar", on: !(c?.adjust.isEmpty ?? true)) { m.panel = .adjust }
+        ToolButton(icon: "film", name: "Película", on: c?.fx.contains { PanelView.analog($0) } ?? false) { m.panel = .film }
+        ToolButton(icon: "camera.filters", name: "Filtros", on: c?.filter != nil) { m.panel = .filters }
         if v { ToolButton(icon: "speaker.wave.2.fill", name: "Volumen") { m.panel = .volume } }
         if v { ToolButton(icon: "gauge.with.needle", name: "Velocidad", on: c?.curve != nil || c?.speed != 1) { m.panel = .speed } }
-        ToolButton(icon: "slider.horizontal.3", name: "Ajustar", on: !(c?.adjust.isEmpty ?? true)) { m.panel = .adjust }
         ToolButton(icon: "trash", name: "Eliminar") { m.delete() }
-        ToolButton(icon: "doc.on.doc", name: "Copiar ajustes") { m.copiado = m.clip; m.panel = .paste }
-        ToolButton(icon: "camera.filters", name: "Filtros", on: c?.filter != nil) { m.panel = .filters }
         ToolButton(icon: "bookmark", name: "Looks") { m.panel = .looks }
-        ToolButton(icon: "film", name: "Película", on: c?.fx.contains { PanelView.analog($0) } ?? false) { m.panel = .film }
-        ToolButton(icon: "sparkles", name: "Efectos", on: c?.fx.contains { !PanelView.analog($0) } ?? false) { m.panel = .effects }
-        ToolButton(icon: "figure.walk.motion", name: "Animación", on: c?.animIn != nil || c?.animOut != nil || c?.animLoop != nil) { m.panel = .anim }
-        ToolButton(icon: "person.crop.rectangle.badge.minus", name: "Quitar fondo", on: c?.cut != nil) { m.panel = .cutout }
-        ToolButton(icon: "eyedropper", name: "Croma", on: c?.chroma != nil) { m.panel = .chroma }
-        ToolButton(icon: "circle.dashed.inset.filled", name: "Máscara", on: c?.mask != nil) { m.panel = .mask }
-        ToolButton(icon: "photo.artframe", name: "Marco", on: c?.marco != nil) { m.panel = .marco }
-        ToolButton(icon: "circle.lefthalf.striped.horizontal", name: "Fusión", on: c?.blend != "normal") { m.panel = .blend }
-        ToolButton(icon: "circle.dotted", name: "Opacidad") { m.panel = .opacity }
         ToolButton(icon: "crop", name: "Recortar") { crop = true }
-        ToolButton(icon: "arrow.left.and.right.righttriangle.left.righttriangle.right", name: "Reflejar", on: c?.flipH ?? false) { m.editClip { $0.flipH.toggle() } }
-        ToolButton(icon: "arrow.up.left.and.arrow.down.right", name: c?.fill ?? false ? "Encajar" : "Rellenar", on: c?.fill ?? false) { m.editClip { $0.fill.toggle(); $0.xf.x = 0; $0.xf.y = 0; $0.xf.scale = 1 } }
-        if v { ToolButton(icon: "gyroscope", name: "Estabilizar", on: c?.estab != nil) { m.panel = .estab } }
-        if v { ToolButton(icon: "snowflake", name: "Congelar") { m.freeze() } }
-        if v { ToolButton(icon: "backward.fill", name: "Invertir", on: c?.reversedFrom != nil) { m.reverse() } }
-        if v { ToolButton(icon: "waveform.badge.mic", name: "Efecto voz", on: c?.voiceFX != nil) { m.panel = .voiceFX } }
-        if v { ToolButton(icon: "waveform.path.badge.minus", name: "Limpiar voz", on: c?.enhance ?? false) { m.treatVoice(c?.voiceFX, !(c?.enhance ?? false)) } }
-        if v { ToolButton(icon: "scissors", name: "Quitar silencios") { m.cutSilences() } }
-        if v { ToolButton(icon: "waveform", name: "Extraer audio") { m.extractAudio() } }
-        ToolButton(icon: "arrow.triangle.2.circlepath", name: "Sustituir") { pick = .replace }
-        if v { ToolButton(icon: "arrow.left.and.right.square", name: "Deslizar") { m.panel = .slip } }
-        ToolButton(icon: "plus.square.on.square", name: "Duplicar") { m.duplicate() }
-        ToolButton(icon: "rectangle.2.swap", name: { if case .overlay? = m.sel { return "A principal" }; return "A capa" }()) { m.swapTrack() }
+        ToolButton(icon: "doc.on.doc", name: "Copiar ajustes") { m.copiado = m.clip; m.panel = .paste }
+        Rectangle().fill(.white.opacity(0.15)).frame(width: 1, height: 30).padding(.horizontal, 4)
+        abre("aspecto", "sparkles", "Aspecto", c.map { $0.fx.contains { !PanelView.analog($0) } || $0.animIn != nil || $0.animOut != nil || $0.animLoop != nil || $0.marco != nil || $0.mask != nil || $0.blend != "normal" || $0.cut != nil || $0.chroma != nil } ?? false)
+        if v { abre("sonido", "waveform", "Sonido", c.map { $0.vxSon != nil || $0.voiceFX != nil || $0.enhance } ?? false) }
+        abre("cuadro", "viewfinder", "Encuadre", c.map { $0.estab != nil || $0.flipH || $0.fill } ?? false)
+        abre("mas", "ellipsis.circle", "Más", c?.reversedFrom != nil)
+    }
+    func abre(_ id: String, _ i: String, _ n: String, _ on: Bool) -> some View { ToolButton(icon: i, name: n, on: on) { grupo = id } }
+    @ViewBuilder var delGrupo: some View {
+        let c = m.clip, v = c?.media.kind == .video
+        switch grupo {
+        case "aspecto":
+            ToolButton(icon: "sparkles", name: "Efectos", on: c?.fx.contains { !PanelView.analog($0) } ?? false) { m.panel = .effects }
+            ToolButton(icon: "figure.walk.motion", name: "Animación", on: c?.animIn != nil || c?.animOut != nil || c?.animLoop != nil) { m.panel = .anim }
+            ToolButton(icon: "photo.artframe", name: "Marco", on: c?.marco != nil) { m.panel = .marco }
+            ToolButton(icon: "person.crop.rectangle.badge.minus", name: "Quitar fondo", on: c?.cut != nil) { m.panel = .cutout }
+            ToolButton(icon: "eyedropper", name: "Croma", on: c?.chroma != nil) { m.panel = .chroma }
+            ToolButton(icon: "circle.dashed.inset.filled", name: "Máscara", on: c?.mask != nil) { m.panel = .mask }
+            ToolButton(icon: "circle.lefthalf.striped.horizontal", name: "Fusión", on: c?.blend != "normal") { m.panel = .blend }
+            ToolButton(icon: "circle.dotted", name: "Opacidad") { m.panel = .opacity }
+        case "sonido":
+            ToolButton(icon: "waveform", name: "Sonido VX1000", on: c?.vxSon != nil) { m.panel = .sonidoVX }
+            ToolButton(icon: "waveform.path.badge.minus", name: "Limpiar voz", on: c?.enhance ?? false) { m.treatVoice(c?.voiceFX, !(c?.enhance ?? false)) }
+            ToolButton(icon: "waveform.badge.mic", name: "Efecto voz", on: c?.voiceFX != nil) { m.panel = .voiceFX }
+            ToolButton(icon: "scissors", name: "Quitar silencios") { m.cutSilences() }
+            ToolButton(icon: "waveform.path.ecg", name: "Extraer audio") { m.extractAudio() }
+        case "cuadro":
+            if v { ToolButton(icon: "gyroscope", name: "Estabilizar", on: c?.estab != nil) { m.panel = .estab } }
+            ToolButton(icon: "arrow.up.left.and.arrow.down.right", name: c?.fill ?? false ? "Encajar" : "Rellenar", on: c?.fill ?? false) { m.editClip { $0.fill.toggle(); $0.xf.x = 0; $0.xf.y = 0; $0.xf.scale = 1 } }
+            ToolButton(icon: "arrow.left.and.right.righttriangle.left.righttriangle.right", name: "Reflejar", on: c?.flipH ?? false) { m.editClip { $0.flipH.toggle() } }
+        default:
+            ToolButton(icon: "plus.square.on.square", name: "Duplicar") { m.duplicate() }
+            if v { ToolButton(icon: "snowflake", name: "Congelar") { m.freeze() } }
+            if v { ToolButton(icon: "backward.fill", name: "Invertir", on: c?.reversedFrom != nil) { m.reverse() } }
+            ToolButton(icon: "arrow.triangle.2.circlepath", name: "Sustituir") { pick = .replace }
+            if v { ToolButton(icon: "arrow.left.and.right.square", name: "Deslizar") { m.panel = .slip } }
+            ToolButton(icon: "rectangle.2.swap", name: { if case .overlay? = m.sel { return "A principal" }; return "A capa" }()) { m.swapTrack() }
+        }
     }
     @ViewBuilder var text: some View {
         let cap = m.text?.caption ?? false

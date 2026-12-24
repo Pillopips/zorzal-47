@@ -9,12 +9,12 @@ extension Panel {
         case .effects, .layerEffects: return "Efectos"; case .film, .layerFilm: return "Película y cinta"; case .anim: return "Animación"; case .cutout: return "Quitar fondo"; case .chroma: return "Croma"; case .mask: return "Máscara"
         case .blend: return "Fusión"; case .opacity: return "Opacidad"; case .transition: return "Transición"; case .textEdit: return "Texto"; case .captions: return "Subtítulos automáticos"
         case .captionStyle: return "Subtítulos"; case .voice: return "Grabar voz"; case .voiceFX: return "Efecto de voz"; case .audio: return "Audio"; case .sfx: return "Efectos de sonido"
-        case .stickers: return "Stickers"; case .canvas: return "Formato y fondo"; case .beats: return "Ritmo"; case .kfEase: return "Curva del movimiento"; case .slip: return "Deslizar contenido"; case .marco: return "Marco del clip"; case .marcoTodo: return "Marco del vídeo"; case .tts: return "Leer en voz alta"; case .paste: return "Pasar ajustes"; case .looks: return "Mis looks"; case .estab: return "Estabilizar"
+        case .stickers: return "Stickers"; case .canvas: return "Formato y fondo"; case .beats: return "Ritmo"; case .kfEase: return "Curva del movimiento"; case .slip: return "Deslizar contenido"; case .marco: return "Marco del clip"; case .marcoTodo: return "Marco del vídeo"; case .tts: return "Leer en voz alta"; case .paste: return "Pasar ajustes"; case .looks: return "Mis looks"; case .estab: return "Estabilizar"; case .sonidoVX: return "Sonido VX1000"
         }
     }
     var height: CGFloat {
         switch self {
-        case .volume: return 196; case .opacity, .slip: return 112; case .kfEase, .beats: return 130; case .paste: return 190; case .adjust, .layerAdjust: return 400; case .marco, .marcoTodo: return 330; case .filters, .layerFilters: return 346
+        case .volume: return 196; case .estab: return 200; case .sonidoVX: return 226; case .opacity, .slip: return 112; case .kfEase, .beats: return 130; case .paste: return 190; case .adjust, .layerAdjust: return 400; case .marco, .marcoTodo: return 330; case .filters, .layerFilters: return 346
         case .effects, .layerEffects, .film, .layerFilm, .transition, .looks: return 366; case .speed: return 430; case .textEdit, .captionStyle: return 330; case .anim, .cutout, .chroma, .mask: return 270; case .captions: return 290
         case .sfx, .stickers, .tts: return 330; default: return 230
         }
@@ -170,6 +170,11 @@ struct PanelView: View {
         .onChange(of: m.p) { _, _ in if allOn { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { allOn = false } } }
     }
     static func analog(_ f: FXUse) -> Bool { Catalog.analog(f) }
+    var sonidoVX: (on: Bool, pon: (Bool) -> Void)? {
+        guard let c = m.clip, c.media.kind == .video, c.media.hasAudio else { return nil }
+        let pon: (Bool) -> Void = { on in m.sonidoVX(on ? SonidoVX() : nil) }
+        return (on: c.vxSon != nil, pon: pon)
+    }
     /// «Aplicar a todos los clips» donde tiene sentido
     var applyAll: (() -> Void)? {
         guard let c = m.clip, m.p.main.count > 1, case .overlay? = m.sel else {
@@ -179,6 +184,7 @@ struct PanelView: View {
             case .adjust: return all { $0.adjust = c.adjust }
             case .filters: return all { $0.filter = c.filter }
             case .marco: return all { $0.marco = c.marco }
+            case .sonidoVX: return c.vxSon == nil ? nil : { m.sonidoVX(c.vxSon, todos: true) }
             case .looks: return Look.tiene(c) ? all { Look("", c).pon(&$0) } : nil
             case .effects, .film: return all { $0.fx = c.fx }
             case .transition: return { m.edit { q in for i in q.main.indices.dropLast() { q.main[i].trans = c.trans } } }
@@ -196,12 +202,13 @@ struct PanelView: View {
         case .paste: PastePanel(m: m)
         case .looks: LooksPanel(m: m, baker: baker)
         case .estab: EstablePanel(m: m)
+        case .sonidoVX: SonidoVXPanel(m: m)
         case .adjust, .layerAdjust: AdjustPanel(m: m)
         case .filters: FilterPanel(baker: baker, on: m.clip?.filter) { f, k in m.editClip(k) { $0.filter = f } }
         case .layerFilters: FilterPanel(baker: baker, on: m.layerFX?.filter) { f, k in
             if m.layerFX != nil { if let f { m.editLayer(k) { $0.filter = f } } else { m.delete() } } else if let f { m.addLayer(LayerFX(kind: "filtro", filter: f)) } }
         case .effects, .film:
-            EffectPanel(baker: baker, film: panel == .film, on: (m.clip?.fx ?? []).filter { Self.analog($0) == (panel == .film) }) { f, k in
+            EffectPanel(baker: baker, film: panel == .film, on: (m.clip?.fx ?? []).filter { Self.analog($0) == (panel == .film) }, sonido: panel == .film ? sonidoVX : nil) { f, k in
                 m.editClip(k) { c in
                     let other = c.fx.filter { Self.analog($0) != (panel == .film) }
                     c.fx = panel == .film ? other + f : f + other      // la película va siempre al final: se «filma» lo que ya hay
@@ -763,9 +770,11 @@ struct EffectPanel: View {
     @ObservedObject var baker: Baker
     let film: Bool
     let on: [FXUse]; let set: ([FXUse], String?) -> Void
+    /// Solo en clips con sonido: si lleva el de la VX1000 y cómo ponerlo. Va aparte del look, nunca se pone solo
+    let sonido: (on: Bool, pon: (Bool) -> Void)?
     @State private var cat = ""
     @State private var fine = false
-    init(baker: Baker, film: Bool, on: [FXUse], set: @escaping ([FXUse], String?) -> Void) { self.baker = baker; self.film = film; self.on = on; self.set = set }
+    init(baker: Baker, film: Bool, on: [FXUse], sonido: (on: Bool, pon: (Bool) -> Void)? = nil, set: @escaping ([FXUse], String?) -> Void) { self.baker = baker; self.film = film; self.on = on; self.sonido = sonido; self.set = set }
     var body: some View {
         let cats = film ? Catalog.filmCats : Catalog.fxCats, now = cat.isEmpty ? (on.last.flatMap { Catalog.fxDef($0.id)?.cat }.flatMap { cats.contains($0) ? $0 : nil } ?? cats[0]) : cat
         let def = on.last.flatMap { Catalog.fxDef($0.id) }, params = def.map { Catalog.params($0) } ?? []
@@ -784,6 +793,9 @@ struct EffectPanel: View {
                 HStack(spacing: 0) {
                     Row(name: def?.kind == .simple ? (def?.name ?? "") : "Intensidad", value: f.k) { var x = f; x.k = $0; set([x], "fxk") }
                     if !params.isEmpty { Button { fine = true } label: { Label("Controles", systemImage: "slider.horizontal.3").font(.system(size: 12, weight: .bold)).foregroundStyle(.black).padding(.horizontal, 11).frame(height: 32).background(.white, in: Capsule()) }.padding(.trailing, 14) }
+                }
+                if def?.kind == .vx, let s = sonido {
+                    Toggle(isOn: Binding(get: { s.on }, set: { s.pon($0) })) { Label("Que también suene a VX1000", systemImage: "waveform").font(.system(size: 13, weight: .medium)) }.tint(Color.acc).padding(.horizontal, 16).padding(.bottom, 4)
                 }
                 if def?.kind == .simple { Row(name: "Velocidad", value: f.speed, range: 0.2...3, show: { String(format: "%.1f×", $0) }, reset: 1) { var x = f; x.speed = $0; set([x], "fxv") } }
             }
@@ -1060,6 +1072,30 @@ struct VoiceFXPanel: View {
             ForEach(Catalog.voices, id: \.0) { v in BigButton(icon: v.2, name: v.1, on: on == v.0) { m.treatVoice(v.0, enh) } }
         }.padding(.horizontal, 14) }
     }
+}
+/// El sonido se rehace al soltar el control, y suena un trozo para oír el cambio
+struct SonidoVXPanel: View {
+    @ObservedObject var m: EditorModel
+    @State private var b: SonidoVX?
+    var body: some View {
+        if let v = b ?? m.clip?.vxSon {
+            fila("Intensidad", v.k, 0.2) { var x = v; x.k = $0; b = x }
+            fila("Golpes", v.golpe, 0) { var x = v; x.golpe = $0; b = x }
+            fila("Soplido", v.ruido, 0) { var x = v; x.ruido = $0; b = x }
+            BigButton(icon: "nosign", name: "Quitar") { b = nil; m.sonidoVX(nil) }.padding(.horizontal, 16)
+        } else {
+            BigButton(icon: "waveform", name: "Poner el sonido VX1000") { m.sonidoVX(SonidoVX()) { suena() } }.padding(.horizontal, 16).padding(.top, 6)
+            Text("Como lo recogía el micro de la cámara: menos retumbe, las ruedas y los golpes delante y el volumen que respira después de cada golpe. No cambia la imagen.").font(.footnote).foregroundStyle(.gray).multilineTextAlignment(.center).padding(.horizontal, 30).padding(.top, 6)
+        }
+    }
+    func fila(_ n: String, _ v: Double, _ lo: Double, _ set: @escaping (Double) -> Void) -> some View {
+        HStack(spacing: 12) {
+            Text(n).font(.system(size: 13, weight: .medium)).frame(width: 82, alignment: .leading)
+            Slider(value: Binding(get: { v }, set: { set($0) }), in: lo...1) { e in if !e, let x = b { m.sonidoVX(x) { b = nil; suena() } } }.tint(.white).accessibilityLabel(n)
+            Text("\(Int((v * 100).rounded()))").font(.system(size: 12, weight: .semibold).monospacedDigit()).foregroundStyle(.gray).frame(width: 46, alignment: .trailing)
+        }.padding(.horizontal, 16).frame(height: 40)
+    }
+    func suena() { m.show { guard m.panel == .sonidoVX, let r = m.selRange else { return nil }; let t = m.time < r.0 || m.time > r.0 + r.1 - 0.5 ? r.0 : m.time; return (t, min(r.0 + r.1, t + 4)) } }
 }
 struct AudioPanel: View {
     @ObservedObject var m: EditorModel

@@ -1,4 +1,9 @@
 [
+  {"v": "0.9", "t": [
+    "Sonido VX1000: el clip suena como si lo hubiera grabado el micro de la cámara. Está en Sonido, o dentro del look VX1000, y nunca se pone solo.",
+    "Estabilizar: quita el temblor de la mano recortando un poco los bordes. Está en Encuadre y eliges cuánto.",
+    "Botones de un clip ordenados: delante los que más usas y el resto en cuatro grupos: Aspecto, Sonido, Encuadre y Más."
+  ]},
   {"v": "0.8", "t": [
     "Copia de seguridad: guarda un proyecto o todos en Archivos o iCloud Drive, con sus vídeos, y recupéralos cuando quieras.",
     "Looks completos: guarda con un nombre el filtro, la película, el grano y los ajustes de un clip, y ponlos de un toque en otro o en todos.",

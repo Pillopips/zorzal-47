@@ -187,3 +187,53 @@ float pv_suaviza(const float *mov, const uint8_t *corte, int n, float asp, float
     }
     free(V); return (float)zoom;
 }
+
+// MARK: Sonido VX1000
+typedef struct { double b0, b1, b2, a1, a2, x1, x2, y1, y2; } Biq;
+/// 0 quita agudos, 1 quita graves, 2 realza una zona, 3 escalón de graves, 4 escalón de agudos
+static Biq biq(int t, double f, double q, double db, double fs) {
+    if (f > fs * 0.49) f = fs * 0.49;
+    double w = 2 * M_PI * f / fs, c = cos(w), al = sin(w) / (2 * q), A = pow(10, db / 40), a0 = 1, sq = 2 * sqrt(A) * al; Biq r = {0};
+    switch (t) {
+        case 0: a0 = 1 + al; r.b0 = r.b2 = (1 - c) / 2; r.b1 = 1 - c; r.a1 = -2 * c; r.a2 = 1 - al; break;
+        case 1: a0 = 1 + al; r.b0 = r.b2 = (1 + c) / 2; r.b1 = -(1 + c); r.a1 = -2 * c; r.a2 = 1 - al; break;
+        case 2: a0 = 1 + al / A; r.b0 = 1 + al * A; r.b1 = -2 * c; r.b2 = 1 - al * A; r.a1 = -2 * c; r.a2 = 1 - al / A; break;
+        case 3: a0 = (A + 1) + (A - 1) * c + sq; r.b0 = A * ((A + 1) - (A - 1) * c + sq); r.b1 = 2 * A * ((A - 1) - (A + 1) * c); r.b2 = A * ((A + 1) - (A - 1) * c - sq); r.a1 = -2 * ((A - 1) + (A + 1) * c); r.a2 = (A + 1) + (A - 1) * c - sq; break;
+        default: a0 = (A + 1) - (A - 1) * c + sq; r.b0 = A * ((A + 1) + (A - 1) * c + sq); r.b1 = -2 * A * ((A - 1) + (A + 1) * c); r.b2 = A * ((A + 1) + (A - 1) * c - sq); r.a1 = 2 * ((A - 1) - (A + 1) * c); r.a2 = (A + 1) - (A - 1) * c - sq; break;
+    }
+    r.b0 /= a0; r.b1 /= a0; r.b2 /= a0; r.a1 /= a0; r.a2 /= a0; return r;
+}
+static inline double pasa(Biq *q, double x) { double y = q->b0 * x + q->b1 * q->x1 + q->b2 * q->x2 - q->a1 * q->y1 - q->a2 * q->y2; q->x2 = q->x1; q->x1 = x; q->y2 = q->y1; q->y1 = y; return y; }
+
+void pv_sonido_vx(float *x, int n, float fs, float k, float ruido, float golpe) {
+    if (n < 8 || k <= 0.001f) return;
+    // Nivel de partida: el sonido «normal» del clip, sin contar silencios ni golpes. Así responde igual en un clip flojo que en uno fuerte
+    int W = (int)(fs * 0.05), nb = n / W; double ref = 0.02;
+    if (nb > 0) {
+        enum { C = 120 }; int h[C] = {0}; for (int i = 0; i < nb; i++) { double e = 1e-12; for (int j = 0; j < W; j++) e += (double)x[i * W + j] * x[i * W + j]; int d = (int)(-10 * log10(e / W)); h[d < 0 ? 0 : d >= C ? C - 1 : d]++; }
+        int tot = 0, ac = 0, m = 40; for (int d = 0; d < 75; d++) tot += h[d]; for (int d = 0; d < 75; d++) { ac += h[d]; if (ac * 2 >= tot && tot) { m = d; break; } } ref = pow(10, -m / 20.0);
+    }
+    double g0 = 0.017 / ref; g0 = g0 > 4 ? 4 : g0 < 0.3 ? 0.3 : g0; g0 = pow(g0, k);
+    // 1. El micro de la cámara: poco cuerpo, mucha presencia, y nada por encima de 15 kHz
+    Biq f[] = { biq(1, 30 + 150 * k, 0.70, 0, fs), biq(3, 390, 0.75, -6.5 * k, fs), biq(2, 520, 1.6, 2.0 * k, fs), biq(2, 4600, 0.95, 7.0 * k, fs), biq(2, 7000, 1.6, -5.0 * k, fs), biq(4, 9000, 0.7, -5.0 * k, fs) };
+    double tope = 20000 - 4900 * (k < 0.35 ? k / 0.35 : 1); static const double Q[4] = {0.5098, 0.6013, 0.9000, 2.5629}; Biq c1[4], c2[4];
+    for (int i = 0; i < 4; i++) { c1[i] = biq(0, tope, Q[i], 0, fs); c2[i] = c1[i]; }
+    const int NF = sizeof f / sizeof *f;
+    // 2. Control automático de volumen: un golpe lo baja de golpe y tarda más de medio segundo en volver
+    double env = 0, at = 1 - exp(-1 / (fs * (0.0015 + 0.004 * golpe))), re = 1 - exp(-1 / (fs * 0.55)), um = 0.16 - 0.05 * k;
+    uint32_t s = 22222; double r1 = 0, r2 = 0, fase = 0;
+    for (int i = 0; i < n; i++) {
+        double v = x[i] * g0; for (int j = 0; j < NF; j++) v = pasa(f + j, v); for (int j = 0; j < 4; j++) v = pasa(c1 + j, v);
+        double a = fabs(v); env += (a - env) * (a > env ? at : re);
+        double nivel = env > um ? pow(env / um, -(0.62 * k)) : 1; v *= nivel * (1 + 0.55 * k);
+        // 3. La entrada se satura en los golpes: redondea el pico y añade algo de aspereza
+        double d = 1 + (1.3 + 1.2 * golpe) * k, z = v * d + 0.04 * k * v * v; v = z > -0.55 && z < 0.55 ? z : z > 0 ? 0.55 + 0.22 * tanh((z - 0.55) / 0.22) : -0.55 + 0.22 * tanh((z + 0.55) / 0.22);
+        // 4. Soplido y motor de la cinta, que se cuelan en el micro
+        s = s * 1664525u + 1013904223u; double w = (double)(int32_t)s / 2147483648.0; r1 += (w - r1) * 0.45; r2 += (r1 - r2) * 0.02; fase += 2 * M_PI * 150 / fs; if (fase > 2 * M_PI) fase -= 2 * M_PI;
+        v += ruido * k * (0.0052 * (r1 - r2) + 0.0007 * sin(fase) + 0.0004 * sin(fase * 7.98)) * nivel;
+        // 5. Cinta a 32 kHz y 12 bits: corte seco y escalones más gordos cuanto más fuerte suena
+        double m = fabs(v) * 32768; if (k > 0.2 && m >= 512) { int e; frexp(m, &e); double p = ldexp(1, e - 9); v = copysign(floor(m / p + 0.5) * p / 32768, v); }
+        for (int j = 0; j < 4; j++) v = pasa(c2 + j, v);
+        v *= 0.94; x[i] = (float)(v > 0.99 ? 0.99 : v < -0.99 ? -0.99 : v);
+    }
+}

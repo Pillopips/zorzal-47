@@ -140,6 +140,16 @@ enum Prueba {
         return String(format: "todo junto: antes %.1f ms · ahora %.1f ms · al 70 %% %.1f ms · al 48 %% %.1f ms (cpu %.1f)", a, b, c7, c5, cpu)
     }
 
+    /// Exporta y mide cuánto tiembla lo exportado (cambios bruscos de movimiento, en milésimas del ancho)
+    static func exporta(_ q: Project, _ d: URL, _ n: String) async throws -> Double {
+        let u = try await Exporter().run(q, dir: d, res: 540, fps: 30, quality: 1) { _ in }, to = out.appendingPathComponent(n)
+        try? FileManager.default.removeItem(at: to); try FileManager.default.copyItem(at: u, to: to)
+        let m = try await Media.add(u, to: d); var c = Clip(media: m); c.srcDur = m.duration
+        let e = try await Estable.mide(c, dir: d) { _ in }, x = try JSONDecoder().decode(Estable.Medida.self, from: Data(contentsOf: d.appendingPathComponent(e.file))); var s = 0.0
+        for i in 2..<x.t.count { s += hypot(Double(x.mov[i * 4] - x.mov[i * 4 - 4]), Double(x.mov[i * 4 + 1] - x.mov[i * 4 - 3])) }
+        return s / Double(max(1, x.t.count - 2)) * 1000
+    }
+
     static func motor() async {
         let R = Renderer.shared
         log(out.path); log("núcleos \(R.kernelCount) de \(Catalog.fx.filter { $0.kind == .simple }.count + Catalog.trans.count + 20)")
@@ -211,6 +221,19 @@ enum Prueba {
             return "igual: \(a.frase) · cambiada: \(b.frase) · archivos distintos \(mal) · dañada: \(roto)"
         }
         log("versiones: " + [("0.10", "0.9"), ("0.9", "0.10"), ("0.8", "0.7.1"), ("0.8", "0.8"), ("1", "0.9.9")].map { "\($0.0)>\($0.1) \(Version.mayor($0.0, $0.1))" }.joined(separator: " · "))
+        await test("sonido VX1000") {
+            var x = try await Media.pcm(f("voz.m4a")); let y = x; let t = Date()
+            x.withUnsafeMutableBufferPointer { pv_sonido_vx($0.baseAddress, Int32($0.count), 44100, 1, 0.5, 0.5) }
+            func e(_ v: [Float]) -> Double { 10 * log10(v.reduce(0.0) { $0 + Double($1 * $1) } / Double(max(1, v.count)) + 1e-12) }
+            return String(format: "%.1f s en %.0f ms, de %.1f a %.1f dB, pico %.2f", Double(x.count) / 44100, Date().timeIntervalSince(t) * 1000, e(y), e(x), x.map(abs).max() ?? 0)
+        }
+        await test("estabilizar") {
+            // El mismo vídeo quieto con un temblor conocido: al estabilizarlo tiene que volver a estar quieto
+            var c = Clip(media: try await Media.add(f("tiembla.mp4"), to: d)); c.srcStart = 0.41; c.srcDur = 2; c.fill = true
+            var q = Project(); q.main = [c]; let a = try await exporta(q, d, "tiembla-no.mp4"), t = Date(); c.estab = try await Estable.mide(c, dir: d) { _ in }
+            let s = Date().timeIntervalSince(t); q.main = [c]; let b = try await exporta(q, d, "tiembla-si.mp4")
+            return String(format: "medido en %.2f s, amplía %.3f · temblor antes %.2f, después %.2f milésimas del ancho", s, Estable.shared.zoom(c.estab!, d), a, b)
+        }
         if mac {
         await test("cámara lenta") {
             var c = Clip(media: try await Media.add(f("truco.mp4"), to: d)); c.srcStart = 0.25; c.srcDur = 0.45; c.speed = 0.25; c.fill = true

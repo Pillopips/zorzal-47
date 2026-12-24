@@ -9,7 +9,7 @@ enum Sel: Hashable { case main(String), overlay(String), text(String), audio(Str
 
 enum Panel: String, Identifiable { var id: String { rawValue }
     case volume, speed, adjust, filters, effects, layerEffects, film, layerFilm, layerFilters, layerAdjust, anim, cutout, chroma, mask, blend, opacity, transition
-    case marco, marcoTodo, looks, estab
+    case marco, marcoTodo, looks, estab, sonidoVX
     case textEdit, captions, captionStyle, voice, voiceFX, audio, sfx, stickers, canvas, beats, kfEase, slip, tts, paste
 }
 
@@ -322,7 +322,7 @@ final class EditorModel: ObservableObject {
             try Task.checkCancellation()
             if replace, let m = r.first, let c = clip { let d = c.dur
                 editClip { c in
-                    c.media = m; c.srcStart = 0; c.reversedFrom = nil; c.cut = nil; c.fluido = nil; c.estab = nil; c.audioFile = nil; c.voiceFX = nil; c.enhance = false; c.curve = nil
+                    c.media = m; c.srcStart = 0; c.reversedFrom = nil; c.cut = nil; c.fluido = nil; c.estab = nil; c.audioFile = nil; c.voiceFX = nil; c.enhance = false; c.vxSon = nil; c.curve = nil
                     c.srcDur = m.kind == .photo ? d : min(m.duration, d * c.speed)
                 }
             } else if overlay { addOverlay(r) } else { addMain(r) }
@@ -566,10 +566,11 @@ final class EditorModel: ObservableObject {
     }
     func reverse() {
         guard let c = clip, c.media.kind == .video else { return }
-        if let o = c.reversedFrom { editClip { $0.media = o.media; $0.srcStart = o.srcStart; $0.srcDur = o.srcDur; $0.reversedFrom = nil; $0.cut = nil; $0.fluido = nil; $0.estab = nil; $0.audioFile = nil }; return }
+        if let o = c.reversedFrom { editClip { $0.media = o.media; $0.srcStart = o.srcStart; $0.srcDur = o.srcDur; $0.reversedFrom = nil; $0.cut = nil; $0.fluido = nil; $0.estab = nil; $0.audioFile = nil }; if c.audioFile != nil { run("Rehaciendo el sonido…") { [self] _ in try await rehaceSonido() } }; return }
         run("Invirtiendo…") { [self] pr in
             let m = try await Media.reverse(c, dir: dir, progress: pr)
             editClip { $0.reversedFrom = OriginalMedia(media: c.media, srcStart: c.srcStart, srcDur: c.srcDur); $0.media = m; $0.srcStart = 0; $0.srcDur = m.duration; $0.cut = nil; $0.fluido = nil; $0.estab = nil; $0.audioFile = nil }
+            try await rehaceSonido()
         }
     }
     /// Crea (o quita) los fotogramas que faltan para que lo lento vaya fluido
@@ -608,9 +609,9 @@ final class EditorModel: ObservableObject {
     }
     func treatVoice(_ voice: String?, _ enh: Bool) {
         if let c = clip {
-            if voice == nil && !enh { editClip { $0.voiceFX = nil; $0.enhance = false; $0.audioFile = nil }; return }
+            if voice == nil && !enh && c.vxSon == nil { editClip { $0.voiceFX = nil; $0.enhance = false; $0.audioFile = nil }; return }
             run(enh && voice == nil ? "Limpiando la voz…" : "Aplicando la voz…") { [self] _ in
-                let f = try await Task.detached { [dir] in try await Media.treat(dir.appendingPathComponent(c.media.file), dir: dir, voice: voice, enhance: enh) }.value
+                let f = try await Task.detached { [dir] in try await Media.treat(dir.appendingPathComponent(c.media.file), dir: dir, voice: voice, enhance: enh, vx: c.vxSon) }.value
                 editClip { $0.voiceFX = voice; $0.enhance = enh; $0.audioFile = f }
             }
         } else if let a = audio {
@@ -620,6 +621,29 @@ final class EditorModel: ObservableObject {
                 editAudio { $0.voiceFX = voice; $0.enhance = enh; $0.audioFile = f }
             }
         }
+    }
+    /// Pone, cambia o quita el sonido VX1000 en el clip elegido o en todos los de la pista principal
+    func sonidoVX(_ v: SonidoVX?, todos: Bool = false, _ luego: @escaping () -> Void = {}) {
+        let l = (todos ? p.main : clip.map { [$0] } ?? []).filter { $0.media.kind == .video && $0.media.hasAudio && $0.vxSon != v }
+        guard !l.isEmpty else { if !todos, !(clip?.media.hasAudio ?? false) { toast = "Este clip no tiene sonido" }; return }
+        run(v == nil ? "Quitando el sonido VX1000…" : "Poniendo el sonido VX1000…") { [self] pr in
+            var f: [String: String] = [:]
+            for (i, c) in l.enumerated() where v != nil || c.voiceFX != nil || c.enhance {
+                try Task.checkCancellation(); f[c.id] = try await Task.detached { [dir] in try await Media.treat(dir.appendingPathComponent(c.media.file), dir: dir, voice: c.voiceFX, enhance: c.enhance, vx: v) }.value; pr(Double(i + 1) / Double(l.count))
+            }
+            let ids = Set(l.map(\.id))
+            edit { q in
+                for i in q.main.indices where ids.contains(q.main[i].id) { q.main[i].vxSon = v; q.main[i].audioFile = f[q.main[i].id] }
+                for i in q.overlays.indices where ids.contains(q.overlays[i].id) { q.overlays[i].vxSon = v; q.overlays[i].audioFile = f[q.overlays[i].id] }
+            }
+            luego()
+        }
+    }
+    /// Al cambiar el archivo de un clip (invertir), su sonido tratado hay que rehacerlo con el nuevo
+    private func rehaceSonido() async throws {
+        guard let c = clip, c.media.hasAudio, c.voiceFX != nil || c.enhance || c.vxSon != nil else { return }
+        let f = try await Task.detached { [dir] in try await Media.treat(dir.appendingPathComponent(c.media.file), dir: dir, voice: c.voiceFX, enhance: c.enhance, vx: c.vxSon) }.value
+        editClip("sonido") { $0.audioFile = f }
     }
     func extractAudio() {
         guard let c = clip, let r = selRange else { return }

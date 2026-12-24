@@ -281,12 +281,13 @@ enum Media {
         }
     }
 
-    /// Voz limpia y/o efecto de voz. Devuelve el archivo tratado, con la misma duración que el original.
-    static func treat(_ url: URL, dir: URL, voice: String?, enhance: Bool) async throws -> String {
+    /// Voz limpia, efecto de voz y sonido VX1000, en ese orden. Devuelve el archivo tratado, con la misma duración que el original.
+    static func treat(_ url: URL, dir: URL, voice: String?, enhance: Bool, vx: SonidoVX? = nil) async throws -> String {
         var x = try await pcm(url)
         guard !x.isEmpty else { throw Fail("Este clip no tiene sonido") }
         if enhance { x = clean(x) }
         if let voice { x = try effect(x, voice) }
+        if let vx { x.withUnsafeMutableBufferPointer { pv_sonido_vx($0.baseAddress, Int32($0.count), 44100, Float(vx.k), Float(vx.ruido), Float(vx.golpe)) } }
         let n = "voz-" + newID() + ".caf"
         try write(x, dir.appendingPathComponent(n)); return n
     }

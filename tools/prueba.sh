@@ -13,6 +13,8 @@ ffmpeg -v error -y -f lavfi -i color=0x1abf33:s=1080x1920 -i $M/f5.jpg -filter_c
 say -v Mónica -o v.aiff "Hola. Hoy vamos a probar los subtítulos. [[slnc 1500]] Y también quitamos los silencios largos." || say -o v.aiff "Hello. Testing one two three. [[slnc 1500]] And again after a pause."
 ffmpeg -v error -y -i v.aiff -f lavfi -i "anoisesrc=a=0.012:c=pink" -filter_complex "[0]apad=pad_dur=0.5[a];[a][1]amix=duration=first:normalize=0" -c:a aac $M/voz.m4a
 cp tools/prueba/musica.m4a $M/
+# Un paisaje quieto con temblor de mano fingido, girado como los vídeos del iPhone
+ffmpeg -v error -y -loop 1 -i $M/f1.jpg -t 4 -vf "scale=1300:2310,rotate='0.02*sin(n*0.9)+0.012*sin(n*2.3)':ow=iw:oh=ih,crop=1080:1920:'110+34*sin(n*1.1)+20*sin(n*2.7)':'195+30*sin(n*1.7)+18*cos(n*2.9)',fps=30,transpose=2" -c:v libx264 -pix_fmt yuv420p -crf 14 -an $M/tt.mp4 && ffmpeg -v error -y -display_rotation -90 -i $M/tt.mp4 -c copy $M/tiembla.mp4; rm -f $M/tt.mp4
 # Un kickflip de verdad grabado a 240: uno de cada ocho fotogramas hace de vídeo a 30, y los demás sirven para comparar la cámara lenta fluida
 curl -sfL --retry 3 -o truco240.mov https://raw.githubusercontent.com/LightningDrop/SkateboardML/master/Tricks/Kickflip/Kickflip67.mov && ffmpeg -v error -y -i truco240.mov -an -vf "select='not(mod(n,8))',setpts=N/30/TB" -r 30 -c:v libx264 -pix_fmt yuv420p -crf 12 $M/truco.mp4
 [ -n "$SOLO_MEDIOS" ] && exit 0

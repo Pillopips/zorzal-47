@@ -76,6 +76,9 @@ struct FluidoUse: Codable, Hashable { var file: String; var from: Double; var du
 /// Estabilizado: archivo con lo medido (de `from` a `hasta`, en segundos del original) e intensidad
 struct EstabUse: Codable, Hashable { var file: String; var k = 0.4; var from = 0.0; var hasta = 0.0 }
 
+/// Sonido de la VX1000: intensidad, cuánto saltan los golpes y soplido de la cinta
+struct SonidoVX: Codable, Hashable { var k = 1.0; var golpe = 0.5; var ruido = 0.5 }
+
 struct OriginalMedia: Codable, Hashable { var media: MediaRef; var srcStart: Double; var srcDur: Double }
 
 struct Clip: Codable, Hashable, Identifiable {
@@ -118,6 +121,7 @@ struct Clip: Codable, Hashable, Identifiable {
     // Lo añadido después de la 0.7 va opcional: así se abren los proyectos antiguos
     var fluido: FluidoUse? = nil    // cámara lenta fluida
     var estab: EstabUse? = nil      // estabilizar
+    var vxSon: SonidoVX? = nil      // sonido VX1000 (va dentro de audioFile, como los efectos de voz)
 
     var dur: Double {
         if media.kind == .photo { return max(0.1, srcDur) }

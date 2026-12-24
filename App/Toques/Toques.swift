@@ -74,7 +74,7 @@ final class Toques: XCTestCase {
     }
     func testFiltros() {
         p(0.42, 0.845).tap(); sleep(1); barra("Filtros"); sleep(8); foto("h1-filtros"); toca("Recetas"); sleep(4); toca("Gold 200"); sleep(2); foto("h2-receta"); toca("Hecho"); sleep(1)
-        barra("Marco"); sleep(6); toca("Polaroid"); sleep(2); foto("h3-marco"); toca("Hecho"); sleep(1); XCTAssertEqual(app.state, .runningForeground)
+        barra("Aspecto"); foto("h3-grupo"); barra("Marco"); sleep(6); toca("Polaroid"); sleep(2); foto("h3-marco"); toca("Hecho"); sleep(1); XCTAssertEqual(app.state, .runningForeground)
     }
     func testCopiasLooks() {
         p(0.42, 0.845).tap(); sleep(1); barra("Looks"); sleep(2); foto("g1-looks"); toca("Guardar el look de este clip"); sleep(2); if app.buttons["Continue"].exists { p(0.5, 0.949).tap(); sleep(2) }; foto("g2-nombre")

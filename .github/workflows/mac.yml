@@ -3,7 +3,7 @@ name: Mac
 on:
   push:
     branches: [dev]
-    paths: ["App/Sources/Media.swift", "App/Sources/Prueba.swift", "App/Sources/Engine.swift", "App/Sources/Fluido.*", "App/Sources/Copia.swift", "App/Sources/Nucleo.*", ".github/workflows/mac.yml"]
+    paths: ["App/Sources/Media.swift", "App/Sources/Prueba.swift", "App/Sources/Engine.swift", "App/Sources/Fluido.*", "App/Sources/Estable.swift", "App/Sources/Copia.swift", "App/Sources/Nucleo.*", ".github/workflows/mac.yml"]
   workflow_dispatch:
 jobs:
   mac:
