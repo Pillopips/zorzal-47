@@ -1,0 +1,22 @@
+Test Case '-[Toques.Toques testAjustes]' started.
+Test Case '-[Toques.Toques testAjustes]' passed (115.373 seconds).
+Test Case '-[Toques.Toques testConfirmar]' started.
+Test Case '-[Toques.Toques testConfirmar]' passed (128.148 seconds).
+Test Case '-[Toques.Toques testCopiasLooks]' started.
+Test Case '-[Toques.Toques testCopiasLooks]' passed (92.220 seconds).
+Test Case '-[Toques.Toques testFiltros]' started.
+Test Case '-[Toques.Toques testFiltros]' passed (74.501 seconds).
+Test Case '-[Toques.Toques testMontaje]' started.
+Test Case '-[Toques.Toques testMontaje]' passed (52.491 seconds).
+Test Case '-[Toques.Toques testNuevo]' started.
+Test Case '-[Toques.Toques testNuevo]' passed (116.554 seconds).
+Test Case '-[Toques.Toques testPelicula]' started.
+Test Case '-[Toques.Toques testPelicula]' passed (101.172 seconds).
+Test Case '-[Toques.Toques testSonidoEstable]' started.
+Test Case '-[Toques.Toques testSonidoEstable]' passed (122.438 seconds).
+Test Case '-[Toques.Toques testTexto]' started.
+Test Case '-[Toques.Toques testTexto]' passed (65.058 seconds).
+Test Case '-[Toques.Toques testTransicion]' started.
+Test Case '-[Toques.Toques testTransicion]' passed (58.084 seconds).
+Test Case '-[Toques.Toques testVelocidad]' started.
+Test Case '-[Toques.Toques testVelocidad]' passed (68.336 seconds).

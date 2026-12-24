@@ -1,0 +1,57 @@
+/Users/runner/Library/Developer/CoreSimulator/Devices/30C6870E-AA68-44A7-B12E-03E531DF4DD1/data/Containers/Data/Application/F1286C8C-6ECE-438D-8C33-D3E18C95BD35/Documents/salida
+núcleos 111 de 111
+franja 4:3 en 40: máximo 0 bien
+franja 4:3 en 1780: máximo 0 bien
+recortar con curva: se desvía 0.15 s del original como mucho, duración ±0.000
+recortar por la izquierda: empieza en 2.00, dura 8.00, claves 0.0→2.00 2.0→3.00
+losa de grano: 29 ms
+proyecto: 12.64 s, 31 golpes
+· voz helio
+voz helio: 6.42 s pico 0.32 (0.4 s)
+· voz grave
+voz grave: 6.42 s pico 0.36 (0.1 s)
+· voz monstruo
+voz monstruo: 6.41 s pico 0.86 (0.1 s)
+· voz robot
+voz robot: 6.42 s pico 0.95 (0.1 s)
+· voz alien
+voz alien: 6.42 s pico 0.44 (0.1 s)
+· voz eco
+voz eco: 6.42 s pico 0.61 (0.1 s)
+· voz catedral
+voz catedral: 6.42 s pico 0.95 (0.1 s)
+· voz sala
+voz sala: 6.41 s pico 0.72 (0.1 s)
+· voz telefono
+voz telefono: 6.42 s pico 0.66 (0.1 s)
+· voz megafono
+voz megafono: 6.41 s pico 0.70 (0.1 s)
+· voz agua
+voz agua: 6.42 s pico 0.92 (0.1 s)
+· voz limpia
+voz limpia: voz-aa00063c.caf (0.1 s)
+· silencios
+silencios: ["0.00-2.34", "3.80-6.00"] (0.1 s)
+· ritmo
+ritmo: ["0.53", "1.07", "1.60", "2.14", "2.68", "3.22", "3.75", "4.28", "4.82", "5.35"] (0.1 s)
+· leer
+leer: 27 voces, 1.4357823129251714 s (1.8 s)
+· copia
+copia: igual: Uno ya lo tenías igual y no se ha tocado. · cambiada: «Viaje a la costa (copia)» ya está en tus proyectos. · archivos distintos 0 · dañada: avisa (0.3 s)
+· paneles y sonido con el look
+paneles y sonido con el look: bien (1.7 s)
+versiones: 0.10>0.9 true · 0.9>0.10 false · 0.8>0.7.1 true · 0.8>0.8 false · 1>0.9.9 true
+· sonido VX1000
+sonido VX1000: 6.4 s en 26 ms, de -18.8 a -19.4 dB, pico 0.83 (0.3 s)
+· sonido VX1000 en estéreo
+sonido VX1000 en estéreo: canales 2, derecha/izquierda 0.40, muestras 565958 de 565958 · canales 2, derecha/izquierda 0.40, muestras 565958 de 565958 (0.9 s)
+· estabilizar
+estabilizar: medido en 1.30 s, amplía 1.141 · temblor antes 66.39, después 0.13 milésimas del ancho (29.9 s)
+· fotogramas inventados
+fotogramas inventados: cargar 0.4 s, tres fotogramas en 4.5 s, corte false (5.1 s)
+· rendimiento
+  por separado: nada 23.2 (cpu 13.4) · glitch 22.8 (cpu 12.4) · vhs 27.2 (cpu 14.7) · filtro 23.2 (cpu 11.7) · ajustes 24.0 (cpu 14.5) · grano 16 23.5 (cpu 8.6) · grano foto 24.0 (cpu 10.3) · VX1000 41.3 (cpu 29.0) · 35 mm 29.6 (cpu 13.0)
+rendimiento: todo junto: antes 37.4 ms · ahora 22.8 ms · al 70 % 24.1 ms · al 48 % 21.2 ms (cpu 20.5) (12.7 s)
+· reproducir
+reproducir: a los 3 s va por 2.63 (3.0 s)
+terminado

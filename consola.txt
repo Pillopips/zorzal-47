@@ -1,0 +1,57 @@
+PRUEBA /Users/runner/Library/Developer/CoreSimulator/Devices/30C6870E-AA68-44A7-B12E-03E531DF4DD1/data/Containers/Data/Application/F1286C8C-6ECE-438D-8C33-D3E18C95BD35/Documents/salida
+PRUEBA núcleos 111 de 111
+PRUEBA franja 4:3 en 40: máximo 0 bien
+PRUEBA franja 4:3 en 1780: máximo 0 bien
+PRUEBA recortar con curva: se desvía 0.15 s del original como mucho, duración ±0.000
+PRUEBA recortar por la izquierda: empieza en 2.00, dura 8.00, claves 0.0→2.00 2.0→3.00
+PRUEBA losa de grano: 29 ms
+PRUEBA proyecto: 12.64 s, 31 golpes
+PRUEBA · voz helio
+PRUEBA voz helio: 6.42 s pico 0.32 (0.4 s)
+PRUEBA · voz grave
+PRUEBA voz grave: 6.42 s pico 0.36 (0.1 s)
+PRUEBA · voz monstruo
+PRUEBA voz monstruo: 6.41 s pico 0.86 (0.1 s)
+PRUEBA · voz robot
+PRUEBA voz robot: 6.42 s pico 0.95 (0.1 s)
+PRUEBA · voz alien
+PRUEBA voz alien: 6.42 s pico 0.44 (0.1 s)
+PRUEBA · voz eco
+PRUEBA voz eco: 6.42 s pico 0.61 (0.1 s)
+PRUEBA · voz catedral
+PRUEBA voz catedral: 6.42 s pico 0.95 (0.1 s)
+PRUEBA · voz sala
+PRUEBA voz sala: 6.41 s pico 0.72 (0.1 s)
+PRUEBA · voz telefono
+PRUEBA voz telefono: 6.42 s pico 0.66 (0.1 s)
+PRUEBA · voz megafono
+PRUEBA voz megafono: 6.41 s pico 0.70 (0.1 s)
+PRUEBA · voz agua
+PRUEBA voz agua: 6.42 s pico 0.92 (0.1 s)
+PRUEBA · voz limpia
+PRUEBA voz limpia: voz-aa00063c.caf (0.1 s)
+PRUEBA · silencios
+PRUEBA silencios: ["0.00-2.34", "3.80-6.00"] (0.1 s)
+PRUEBA · ritmo
+PRUEBA ritmo: ["0.53", "1.07", "1.60", "2.14", "2.68", "3.22", "3.75", "4.28", "4.82", "5.35"] (0.1 s)
+PRUEBA · leer
+PRUEBA leer: 27 voces, 1.4357823129251714 s (1.8 s)
+PRUEBA · copia
+PRUEBA copia: igual: Uno ya lo tenías igual y no se ha tocado. · cambiada: «Viaje a la costa (copia)» ya está en tus proyectos. · archivos distintos 0 · dañada: avisa (0.3 s)
+PRUEBA · paneles y sonido con el look
+PRUEBA paneles y sonido con el look: bien (1.7 s)
+PRUEBA versiones: 0.10>0.9 true · 0.9>0.10 false · 0.8>0.7.1 true · 0.8>0.8 false · 1>0.9.9 true
+PRUEBA · sonido VX1000
+PRUEBA sonido VX1000: 6.4 s en 26 ms, de -18.8 a -19.4 dB, pico 0.83 (0.3 s)
+PRUEBA · sonido VX1000 en estéreo
+PRUEBA sonido VX1000 en estéreo: canales 2, derecha/izquierda 0.40, muestras 565958 de 565958 · canales 2, derecha/izquierda 0.40, muestras 565958 de 565958 (0.9 s)
+PRUEBA · estabilizar
+unrecognised property keyunrecognised property keyunrecognised property keyunrecognised property keyPRUEBA estabilizar: medido en 1.30 s, amplía 1.141 · temblor antes 66.39, después 0.13 milésimas del ancho (29.9 s)
+PRUEBA · fotogramas inventados
+PRUEBA fotogramas inventados: cargar 0.4 s, tres fotogramas en 4.5 s, corte false (5.1 s)
+PRUEBA · rendimiento
+PRUEBA   por separado: nada 23.2 (cpu 13.4) · glitch 22.8 (cpu 12.4) · vhs 27.2 (cpu 14.7) · filtro 23.2 (cpu 11.7) · ajustes 24.0 (cpu 14.5) · grano 16 23.5 (cpu 8.6) · grano foto 24.0 (cpu 10.3) · VX1000 41.3 (cpu 29.0) · 35 mm 29.6 (cpu 13.0)
+PRUEBA rendimiento: todo junto: antes 37.4 ms · ahora 22.8 ms · al 70 % 24.1 ms · al 48 % 21.2 ms (cpu 20.5) (12.7 s)
+PRUEBA · reproducir
+PRUEBA reproducir: a los 3 s va por 2.63 (3.0 s)
+PRUEBA terminado
