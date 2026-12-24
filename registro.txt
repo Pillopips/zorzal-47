@@ -1,0 +1,82 @@
+/Users/runner/work/zorzal-47/zorzal-47/salida-mac
+núcleos 111 de 111
+franja 4:3 en 40: máximo 0 bien
+franja 4:3 en 1780: máximo 0 bien
+recortar con curva: se desvía 0.15 s del original como mucho, duración ±0.000
+recortar por la izquierda: empieza en 2.00, dura 8.00, claves 0.0→2.00 2.0→3.00
+losa de grano: 16 ms
+proyecto: 12.64 s, 31 golpes
+· exportar
+  10 % 1.1 s
+  20 % 2.0 s
+  30 % 3.1 s
+  40 % 4.5 s
+  50 % 5.8 s
+  60 % 7.0 s
+  70 % 7.4 s
+  80 % 7.9 s
+  90 % 8.4 s
+export1080: 1080x1920 12.67 s audio=true 13.7 MB en 8.9 s
+· invertir
+invertir: 4.00 s de 4.00 (3.3 s)
+· recorte foto
+recorte foto: e8276f7b.png (1.1 s)
+· voz helio
+voz helio: 6.42 s pico 0.33 (0.1 s)
+· voz grave
+voz grave: 6.42 s pico 0.33 (0.1 s)
+· voz monstruo
+voz monstruo: 6.42 s pico 0.86 (0.1 s)
+· voz robot
+voz robot: 6.42 s pico 0.95 (0.0 s)
+· voz alien
+voz alien: 6.42 s pico 0.37 (0.1 s)
+· voz eco
+voz eco: 6.42 s pico 0.60 (0.0 s)
+· voz catedral
+voz catedral: 6.42 s pico 0.95 (0.0 s)
+· voz sala
+voz sala: 6.42 s pico 0.73 (0.0 s)
+· voz telefono
+voz telefono: 6.42 s pico 0.66 (0.0 s)
+· voz megafono
+voz megafono: 6.42 s pico 0.70 (0.0 s)
+· voz agua
+voz agua: 6.42 s pico 0.92 (0.0 s)
+· voz limpia
+voz limpia: voz-c470fcc8.caf (0.1 s)
+· silencios
+silencios: ["0.00-2.34", "3.80-6.00"] (0.0 s)
+· ritmo
+ritmo: ["0.53", "1.07", "1.60", "2.14", "2.68", "3.22", "3.75", "4.28", "4.82", "5.35"] (0.0 s)
+· leer
+leer: 59 voces, 1.8064375000000015 s (0.9 s)
+· copia
+copia: igual: Uno ya lo tenías igual y no se ha tocado. · cambiada: «Viaje a la costa (copia)» ya está en tus proyectos. · archivos distintos 0 · dañada: avisa (0.3 s)
+· paneles y sonido con el look
+paneles y sonido con el look: bien (0.6 s)
+versiones: 0.10>0.9 true · 0.9>0.10 false · 0.8>0.7.1 true · 0.8>0.8 false · 1>0.9.9 true
+· sonido VX1000
+sonido VX1000: 6.4 s en 61 ms, de -18.8 a -19.4 dB, pico 0.83 (0.2 s)
+· sonido VX1000 en estéreo
+sonido VX1000 en estéreo: canales 2, derecha/izquierda 0.40, muestras 566014 de 566014 · canales 2, derecha/izquierda 0.40, muestras 566014 de 566014 (0.2 s)
+· estabilizar
+estabilizar: medido en 0.83 s, amplía 1.141 · temblor antes 66.39, después 0.13 milésimas del ancho (2.8 s)
+· fotogramas inventados
+fotogramas inventados: cargar 0.4 s, tres fotogramas en 0.7 s, corte false (1.3 s)
+· cámara lenta
+cámara lenta: pasos 2444444444444444444444444, 0.85 s desde 0.05, creado en 8.5 s · corto: igual false, más lento true, más largo true (9.3 s)
+· rendimiento
+  por separado: nada 7.1 (cpu 2.2) · glitch 7.5 (cpu 3.2) · vhs 9.7 (cpu 3.6) · filtro 9.1 (cpu 3.4) · ajustes 10.3 (cpu 5.6) · grano 16 14.4 (cpu 3.9) · grano foto 8.8 (cpu 3.7) · VX1000 19.2 (cpu 9.7) · 35 mm 16.7 (cpu 5.6)
+rendimiento: todo junto: antes 18.1 ms · ahora 9.4 ms · al 70 % 8.4 ms · al 48 % 8.6 ms (cpu 7.4) (5.8 s)
+· reproducir
+reproducir: a los 3 s va por 2.65 (3.1 s)
+· silueta persona
+silueta persona: silueta-79ef0cd1.mov (42.3 s)
+· silueta objeto
+silueta objeto: silueta-ca40cac7.mov (9.9 s)
+· fotograma recortado
+fotograma recortado: ok (41.1 s)
+· elegir tocando
+elegir tocando: silueta-1a94186e.mov (10.6 s)
+terminado
