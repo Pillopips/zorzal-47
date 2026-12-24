@@ -8,7 +8,8 @@ Después: Android y navegador.
 - Se instala con Sideloadly. iOS 17 o posterior.
 
 No hacer sin que lo pida: más efectos, más stickers ni plantillas.
-Sigue sin confirmar en su iPhone: subtítulos automáticos, grabar voz, cámara de la app y fluidez con varios efectos. Va a montar un vídeo entero y apuntar lo que le frene.
+Sigue sin confirmar en su iPhone: subtítulos automáticos, grabar voz, cámara de la app, fluidez con varios efectos, cuánto tarda la cámara lenta fluida, y guardar y recuperar una copia en iCloud Drive. Va a montar un vídeo entero y apuntar lo que le frene.
+Sin plan para la siguiente versión: preguntarle qué le ha frenado.
 
 ## Cómo se trabaja
 - Español, corto, sin jerga. Nunca soluciones de pago. Dar siempre los enlaces.
@@ -31,17 +32,17 @@ Sigue sin confirmar en su iPhone: subtítulos automáticos, grabar voz, cámara 
 
 ## Versión 0.9
 - **Botones de un clip**: delante Dividir, Ajustar, Película, Filtros y Volumen (los que dijo que más usa), luego Velocidad, Eliminar, Looks, Recortar y Copiar ajustes; el resto en cuatro grupos: Aspecto, Sonido, Encuadre y Más (`Toolbar.clip` y `delGrupo` en `EditorView.swift`).
-- **Estabilizar** (Encuadre): `pv_mueve` sigue unos 200 puntos entre fotogramas a 480 de lado y saca el movimiento del fondo por votación (los bordes cuentan más que el centro, donde está quien patina); `pv_suaviza` busca el camino más suave sin salirse del recorte. Lo medido se guarda en `estab-….json` y el camino se calcula al momento, así que la intensidad se mueve sin esperar. Se aplica a la imagen original antes que nada (`Renderer.quieto`): el ojo de pez va después. Hay que mover justo el fotograma que se ve: con el de al lado, tiembla.
+- **Estabilizar** (Encuadre): `pv_mueve` sigue unos 200 puntos entre fotogramas a 480 de lado y saca el movimiento del fondo por votación (los bordes cuentan más que el centro, donde está quien patina); `pv_suaviza` busca el camino más suave sin salirse del recorte. Lo medido se guarda en `estab-….json` y el camino se calcula al momento, así que la intensidad se mueve sin esperar. Se aplica a la imagen original antes que nada (`Renderer.quieto`): el ojo de pez va después. Hay que mover justo el fotograma que se ve: con el de al lado, tiembla. Prueba automática con un temblor conocido: de 66 a 0,1 milésimas del ancho.
 - **Sonido VX1000** (Sonido, o un interruptor dentro del look; nunca se pone solo): `pv_sonido_vx` en `Nucleo.c`, dentro de `audioFile` como los efectos de voz.
   - Medido en archive.org: `318100` es la misma maniobra grabada con el «VX Mic» y con una VX1000 de verdad; `Eastcrust-Video-720p` de 1:55 a 2:45 es sonido natural de cinta. Comparado con 180 clips de skate de iPhone XR (repo LightningDrop/SkateboardML). En archive.org se puede leer el audio desde el navegador con `https://archive.org/cors/<id>/<archivo>`.
-  - Primera versión: el usuario dijo «me parece solo ganancia». Tenía razón: sonaba 9 dB más fuerte y la saturación aplastaba el chasquido del golpe. **Los ejemplos de sonido, siempre al mismo volumen.** Clavar el espectro medio no basta: hay que mirar golpe, cola y rodar por separado.
+  - Primera versión: el usuario dijo «me parece solo ganancia». Tenía razón: sonaba 9 dB más fuerte y la saturación aplastaba el chasquido del golpe. **Los ejemplos de sonido, siempre al mismo volumen.** De la segunda, eligió sin dudar la medida (intensidad 100), no la marcada (160). Clavar el espectro medio no basta: hay que mirar golpe, cola y rodar por separado.
   - Lo que da el carácter: golpes sin retumbe (en el móvil los graves mandan), chasquido entero (cresta 8 dB), cola más larga tras el golpe, rodar oscuro por encima de 6 kHz, volumen que se agacha y vuelve en medio segundo, y nada por encima de 15 kHz.
 
 ## Versión 0.8
 - **Copia de seguridad**: un `.zip` normal sin comprimir (`copia.json`, `Proyectos/<id>/…`, `LUT/`, y en la de todo `looks.json`, `ajustes.json`, `ideas.json`). Icono de la caja en Proyectos (todo / recuperar) y «Guardar copia» en los tres puntos de cada proyecto. Al recuperar nunca se pisa nada: si es igual se salta, si es distinto entra como «(copia)». Vale también si lo han vuelto a comprimir en un ordenador. Probado con archivos de más de 4 GB. **Si un clip gana un archivo nuevo, añadirlo a `Store.usados`**: de ahí salen la limpieza y las copias.
 - **Versión**: número junto a «Proyectos»; novedades de `novedades.json` (escribir ahí las de cada versión: también son las notas del release, que es lo que enseña el aviso). Se mira el release como mucho cada tres horas.
 - **Looks completos**: filtro, película/cinta/grano, efectos, ajustes y marco. Botón «Looks» del clip.
-- **Cámara lenta fluida**: modelo RIFE 4.17 (licencia MIT, `tools/fluido.py` lo convierte) a 640 × 384, que dice de dónde viene cada punto; la mezcla se hace a tamaño completo (hasta 1080p). Sale un vídeo con los mismos tiempos que el original y más fotogramas solo donde hacen falta, así que velocidad, curvas y sonido no cambian. Se comprobó contra fotogramas reales: kickflips de iPhone a 240 (repo LightningDrop/SkateboardML) usando uno de cada ocho; la tabla sale bien y solo se ablanda un instante cuando queda de canto. En los cortes dentro del clip no inventa nada. Interruptor en Velocidad.
+- **Cámara lenta fluida**: modelo RIFE 4.17 (licencia MIT, `tools/fluido.py` lo convierte) a 640 × 384, que dice de dónde viene cada punto; la mezcla se hace a tamaño completo (hasta 1080p). Sale un vídeo con los mismos tiempos que el original y más fotogramas solo donde hacen falta, así que velocidad, curvas y sonido no cambian. Se comprobó contra fotogramas reales: kickflips de iPhone a 240 (repo LightningDrop/SkateboardML) usando uno de cada ocho; la tabla sale bien y solo se ablanda un instante cuando queda de canto. En los cortes dentro del clip no inventa nada. Interruptor en Velocidad. Comprobado en Mac con la app de verdad: 17 fotogramas de origen dan 99, sin parpadeo de brillo ni de nitidez, y el movimiento avanza parejo (antes: tres parados y un salto). La respuesta del modelo viene con relleno distinto en cada chip (`Fluido.mapa`).
 - Comprobar Swift sin Mac: el compilador de `swiftwasm/swift` (releases de GitHub) hace `swiftc -frontend -parse` de todo y compila la lógica que no usa nada de Apple.
 
 ## Versión 0.6: look VX1000 (`Vx.metal`, en Película → Cinta)
@@ -104,4 +105,4 @@ Comprobado en máquina: montaje, 98 efectos y transiciones, exportar 1080p, inve
 
 Por comprobar en el iPhone (aquí no se puede): cámara, subtítulos automáticos, grabar voz, importar desde Fotos, vídeos HDR del iPhone, fluidez en 4K y con varios efectos, guardar en Fotos.
 
-Workflows: `ipa.yml` (main y dev), `mac.yml` (quitar fondo, exportar; resultados en `capturas-mac`), `prueba.yml` (pantallas; se lanza a mano con `gh workflow run prueba.yml --ref dev`). Si un trabajo sale «cancelled» sin pasos, GitHub no tenía Macs libres: relanzarlo.
+Workflows: `ipa.yml` (main y dev), `mac.yml` (quitar fondo, exportar; resultados en `capturas-mac`), `prueba.yml` (pantallas; se lanza a mano con `gh workflow run prueba.yml --ref dev`). Si un trabajo sale «cancelled» sin pasos, GitHub no tenía Macs libres: relanzarlo (`tools/vigila.sh dev` lo hace solo).
