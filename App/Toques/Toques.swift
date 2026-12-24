@@ -51,7 +51,7 @@ final class Toques: XCTestCase {
         toca("Estilo"); mueve("Reducción del ruido", 0.6); foto("d5-estilo"); toca("Ruedas"); sleep(1); p(0.75, 0.72).press(forDuration: 0.1, thenDragTo: p(0.82, 0.74)); sleep(1); foto("d6-ruedas")
         toca("Curvas"); sleep(1); p(0.42, 0.78).press(forDuration: 0.1, thenDragTo: p(0.42, 0.83)); sleep(1); foto("d7-curvas"); toca("Curva Azul"); sleep(1); p(0.26, 0.84).press(forDuration: 0.1, thenDragTo: p(0.26, 0.79)); sleep(1); foto("d8-azul")
         toca("Guardar ajuste"); sleep(2); if app.buttons["Continue"].exists { p(0.5, 0.949).tap(); sleep(2) }; foto("d9-guardar"); app.alerts.buttons["Guardar"].firstMatch.tap(); sleep(1); for _ in 0..<3 { p(0.25, 0.577).press(forDuration: 0.02, thenDragTo: p(0.9, 0.577)); sleep(1) }; toca("Guardados"); sleep(1); foto("d10-guardados"); toca("Hecho"); sleep(1)
-        toca("Eliminar"); sleep(1); XCTAssertEqual(app.state, .runningForeground)
+        barra("Eliminar"); sleep(1); XCTAssertEqual(app.state, .runningForeground)
     }
     func testVelocidad() {
         p(0.42, 0.845).tap(); sleep(1); barra("Velocidad"); sleep(1); foto("e1-normal"); toca("0.3×"); sleep(3); foto("e1-lento"); toca("1×"); sleep(3); app.buttons["Curva"].firstMatch.tap(); sleep(1); foto("e2-plantillas")

@@ -45,7 +45,7 @@ pant 06-texto SIMCTL_CHILD_SEL=text SIMCTL_CHILD_PANEL=textEdit; pant 07-subs SI
 pant 08-ajustes SIMCTL_CHILD_SEL=main SIMCTL_CHILD_PANEL=adjust; pant 09-filtros SIMCTL_CHILD_SEL=main SIMCTL_CHILD_PANEL=filters
 pant 10-audio SIMCTL_CHILD_SEL=audio SIMCTL_CHILD_PANEL=beats; pant 11-mascara SIMCTL_CHILD_SEL=overlay SIMCTL_CHILD_PANEL=mask
 pant 12-fondo SIMCTL_CHILD_SEL=main SIMCTL_CHILD_PANEL=cutout; pant 13-subtitulos SIMCTL_CHILD_PANEL=captions; pant 14-formato SIMCTL_CHILD_PANEL=canvas
-pant 15-anim SIMCTL_CHILD_SEL=overlay SIMCTL_CHILD_PANEL=anim; pant 16-play SIMCTL_CHILD_PLAY=1; pant 18-looks SIMCTL_CHILD_SEL=main SIMCTL_CHILD_PANEL=looks; pant 17-sonidos SIMCTL_CHILD_PANEL=sfx
+pant 15-anim SIMCTL_CHILD_SEL=overlay SIMCTL_CHILD_PANEL=anim; pant 16-play SIMCTL_CHILD_PLAY=1; pant 18-looks SIMCTL_CHILD_SEL=main SIMCTL_CHILD_PANEL=looks; pant 17-sonidos SIMCTL_CHILD_PANEL=sfx; pant 19-papelera SIMCTL_CHILD_PAPELERA=0; pant 19b-papelera SIMCTL_CHILD_PAPELERA=1
 xcrun simctl terminate $D $B
 # Con los dedos (los vídeos de prueba siguen dentro de la app)
 xcodebuild test-without-building -project App/Zorzal.xcodeproj -scheme Toques -destination "id=$D" -derivedDataPath build -resultBundlePath toques.xcresult CODE_SIGNING_ALLOWED=NO > toques.txt 2>&1

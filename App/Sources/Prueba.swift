@@ -38,7 +38,7 @@ enum Prueba {
             case "trans": m.sel = .trans(m.p.main[0].id)
             default: break
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { if let q = env["PANEL"], let p = Panel(rawValue: q) { m.panel = p }; if env["PLAY"] != nil { m.player.play() } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { if let q = env["PANEL"], let p = Panel(rawValue: q) { m.panel = p }; if env["PLAY"] != nil { m.player.play() }; if let e = env["PAPELERA"] { m.papelera = e == "1" } }
         }
     }
     /// Si algo se queda colgado, se anota y se sigue
@@ -153,7 +153,7 @@ enum Prueba {
     /// Lo que decide el ✓, la ✕, «En todos» y el sonido que va con el look
     @MainActor static func paneles(_ p0: Project) async throws -> String {
         var mal: [String] = []; func ve(_ n: String, _ b: Bool) { if !b { mal.append(n) } }
-        var p = p0; p.id = "paneles"; try? FileManager.default.removeItem(at: Store.dir(p.id)); try FileManager.default.copyItem(at: Store.dir(p0.id), to: Store.dir(p.id))
+        var p = p0; p.id = "paneles"; let dp = Store.dir(p.id); try? FileManager.default.removeItem(at: dp); try FileManager.default.copyItem(at: Store.dir(p0.id), to: dp)
         for i in p.main.indices { p.main[i].fx = []; p.main[i].filter = nil }
         let m = EditorModel(p), a = p.main[0].id, vistas = PanelView(m: m, panel: .film), filtros = PanelView(m: m, panel: .filters)
         func espera() async { for _ in 0..<300 where m.busy != nil { try? await Task.sleep(nanoseconds: 100_000_000) } }
