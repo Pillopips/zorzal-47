@@ -241,21 +241,22 @@ final class ZipIn {
         let w = try FileHandle(forWritingTo: u); defer { try? w.close() }
         var falta = e.guardado, crc: UInt32 = 0, hechos = 0
         func escribe(_ d: Data) throws {
+            guard !d.isEmpty else { return }
             crc = d.withUnsafeBytes { pv_crc32(crc, $0.bindMemory(to: UInt8.self).baseAddress, d.count) }
             try w.write(contentsOf: d); hechos += d.count; try avance(d.count)
         }
-        var fallo: Error?
-        let f = e.metodo == 8 ? try OutputFilter(.decompress, using: .zlib) { d in if let d, fallo == nil { do { try escribe(d) } catch { fallo = error } } } : nil
+        var cola = Data()       // lo descomprimido que falta por escribir
+        let f = e.metodo == 8 ? try OutputFilter(.decompress, using: .zlib) { d in if let d { cola.append(d) } } : nil
         while falta > 0 {
             let k = try autoreleasepool { () -> Int in
                 guard let d = try h.read(upToCount: Int(min(falta, 2_097_152))), !d.isEmpty else { return 0 }
-                if let f { try f.write(d); if let x = fallo { throw x } } else { try escribe(d) }
+                if let f { try f.write(d); try escribe(cola); cola = Data() } else { try escribe(d) }
                 return d.count
             }
             guard k > 0 else { throw Fail("El archivo está incompleto") }
             falta -= UInt64(k)
         }
-        if let f { try f.finalize(); if let x = fallo { throw x } }
+        if let f { try f.finalize(); try escribe(cola) }
         guard crc == e.crc, hechos == e.bytes else { try? FileManager.default.removeItem(at: u); throw Fail("«\(u.lastPathComponent)» está dañado en la copia") }
     }
 }
