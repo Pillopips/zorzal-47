@@ -253,7 +253,7 @@ enum Media {
     }
 
     // MARK: Sonido
-    static func pcm(_ url: URL, from: Double = 0, dur: Double? = nil, rate: Double = 44100) async throws -> [Float] {
+    static func pcm(_ url: URL, from: Double = 0, dur: Double? = nil, rate: Double = 44100, canales: Int = 1) async throws -> [Float] {
         let a = AVURLAsset(url: url)
         guard let t = try await a.loadTracks(withMediaType: .audio).first else { return [] }
         let rd = try AVAssetReader(asset: a)
