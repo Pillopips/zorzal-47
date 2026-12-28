@@ -1,0 +1,91 @@
+/Users/runner/work/zorzal-47/zorzal-47/salida-mac
+núcleos 119 de 119
+vx1000 en f1: luz 0.192 · vista previa contra exportado 0.01 · en pequeño 0.89
+vx1000n en f1: luz 0.192 · vista previa contra exportado 0.01 · en pequeño 0.78
+vx1000 en f2: luz 0.702 · vista previa contra exportado 0.04 · en pequeño 0.85
+vx1000n en f2: luz 0.702 · vista previa contra exportado 0.04 · en pequeño 0.69
+vx1000 en f3: luz 0.604 · vista previa contra exportado 0.03 · en pequeño 1.02
+vx1000n en f3: luz 0.604 · vista previa contra exportado 0.03 · en pequeño 0.90
+mandos de la 0.9.2: diferencia 0.00 bien
+franja 4:3 en 40: máximo 0 bien
+franja 4:3 en 1780: máximo 0 bien
+recortar con curva: se desvía 0.15 s del original como mucho, duración ±0.000
+recortar por la izquierda: empieza en 2.00, dura 8.00, claves 0.0→2.00 2.0→3.00
+losa de grano: 14 ms
+proyecto: 12.64 s, 31 golpes
+· exportar
+  10 % 1.4 s
+  20 % 2.8 s
+  30 % 4.3 s
+  40 % 5.9 s
+  50 % 7.6 s
+  60 % 9.6 s
+  70 % 10.4 s
+  80 % 11.1 s
+  90 % 11.9 s
+export1080: 1080x1920 12.67 s audio=true 13.6 MB en 12.7 s
+· invertir
+invertir: 4.00 s de 4.00 (4.6 s)
+· recorte foto
+recorte foto: 8c1d956a.png (2.0 s)
+· voz helio
+voz helio: 6.42 s pico 0.32 (0.1 s)
+· voz grave
+voz grave: 6.42 s pico 0.33 (0.1 s)
+· voz monstruo
+voz monstruo: 6.42 s pico 0.93 (0.1 s)
+· voz robot
+voz robot: 6.42 s pico 0.95 (0.0 s)
+· voz alien
+voz alien: 6.42 s pico 0.36 (0.1 s)
+· voz eco
+voz eco: 6.42 s pico 0.61 (0.0 s)
+· voz catedral
+voz catedral: 6.42 s pico 0.95 (0.0 s)
+· voz sala
+voz sala: 6.42 s pico 0.74 (0.1 s)
+· voz telefono
+voz telefono: 6.42 s pico 0.66 (0.1 s)
+· voz megafono
+voz megafono: 6.42 s pico 0.70 (0.1 s)
+· voz agua
+voz agua: 6.42 s pico 0.92 (0.0 s)
+· voz limpia
+voz limpia: voz-14401565.caf (0.1 s)
+· silencios
+silencios: ["0.00-2.34", "3.80-6.00"] (0.0 s)
+· ritmo
+ritmo: ["0.53", "1.07", "1.60", "2.14", "2.68", "3.22", "3.75", "4.28", "4.82", "5.35"] (0.0 s)
+· leer
+leer: 59 voces, 1.8064375000000015 s (1.1 s)
+· copia
+copia: igual: Uno ya lo tenías igual y no se ha tocado. · cambiada: «Viaje a la costa (copia)» ya está en tus proyectos. · archivos distintos 0 · dañada: avisa (0.4 s)
+· paneles y sonido con el look
+paneles y sonido con el look: bien (4.1 s)
+versiones: 0.10>0.9 true · 0.9>0.10 false · 0.8>0.7.1 true · 0.8>0.8 false · 1>0.9.9 true
+· sonido VX1000
+sonido VX1000: 6.4 s en 95 ms, de -18.8 a -18.8 dB, pico 0.62 (0.2 s)
+· sonido VX1000 en estéreo
+sonido VX1000 en estéreo: canales 2, derecha/izquierda 0.81, muestras 565952 de 566014 (0.3 s)
+· sonido VX1000 en un truco
+sonido VX1000 en un truco: voz-1b58534d.caf (0.1 s)
+· estabilizar
+estabilizar: medido en 0.83 s, amplía 1.141 · temblor antes 66.39, después 0.13 milésimas del ancho (3.0 s)
+· fotogramas inventados
+fotogramas inventados: cargar 0.5 s, tres fotogramas en 0.7 s, corte false (1.3 s)
+· cámara lenta
+cámara lenta: pasos 2444444444444444444444444, 0.85 s desde 0.05, creado en 8.2 s · corto: igual false, más lento true, más largo true (9.3 s)
+· rendimiento
+  por separado: nada 9.8 (cpu 3.2) · glitch 13.1 (cpu 5.2) · vhs 14.5 (cpu 5.5) · filtro 14.2 (cpu 5.0) · ajustes 12.4 (cpu 5.5) · grano 16 18.4 (cpu 5.1) · grano foto 17.7 (cpu 6.4) · VX1000 20.5 (cpu 8.6) · VX1000 ojo de pez 21.6 (cpu 8.2) · 35 mm 23.6 (cpu 5.8)
+rendimiento: todo junto: antes 26.8 ms · ahora 22.6 ms · al 70 % 19.7 ms · al 48 % 10.5 ms (cpu 7.0) (10.5 s)
+· reproducir
+reproducir: a los 3 s va por 2.67 (3.2 s)
+· silueta persona
+silueta persona: silueta-4fe6050c.mov (44.7 s)
+· silueta objeto
+silueta objeto: silueta-e24b41c0.mov (13.0 s)
+· fotograma recortado
+fotograma recortado: ok (43.0 s)
+· elegir tocando
+elegir tocando: silueta-10de5159.mov (14.9 s)
+terminado
