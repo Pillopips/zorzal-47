@@ -9,7 +9,15 @@ Después: Android y navegador.
 
 No hacer sin que lo pida: más efectos, más stickers ni plantillas.
 Sigue sin confirmar en su iPhone: subtítulos automáticos, grabar voz, cámara de la app, fluidez con varios efectos, cuánto tarda la cámara lenta fluida, y guardar y recuperar una copia en iCloud Drive. Va a montar un vídeo entero y apuntar lo que le frene.
-Sin plan para la siguiente versión: preguntarle qué le ha frenado.
+
+## SIGUIENTE: 0.9.3, aprobada por el usuario el 28-12-2026
+Dijo «ok» a esto, incluido publicarla cuando pase las pruebas:
+1. **Imagen**: el VX1000 nuevo en lugar del actual, de día y de noche, con sus controles (ruido, definición y color incluidos). Pasar `tools/vx1000/vx.py` a `Vx.metal`. Del filtro dijo «supongo que mejor»: lo juzgará en su iPhone con sus vídeos.
+2. **Sonido**: «el sonido 2» en lugar del actual, con su botón para quitarlo. Pasar `compacto(x, 2.1, 1.5, 1.0)` + `igual` a `pv_sonido_vx`. **Sin suavizar el rodar y sin tonos añadidos.** Lleva una saturación suave en paralelo que sí le gustó.
+3. Comprobar en la app: que se parece al prototipo a la misma escala, que va fluida, y que los proyectos con el look o el sonido viejos se abren bien (`rehaceSonido`).
+4. `novedades.json`, `MARKETING_VERSION` 0.9.3, `dev` → pruebas → `main`, y darle el enlace.
+
+Todo lo medido, el prototipo y lo descartado: `tools/vx1000/LEEME.md`.
 
 ## Cómo se trabaja
 - Español, corto, sin jerga. Nunca soluciones de pago. Dar siempre los enlaces.
