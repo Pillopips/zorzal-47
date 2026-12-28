@@ -11,12 +11,15 @@ final class RenderPlan {
     let final: Bool
     let starts: [Double]
     let duration: Double
+    let vx: Bool                                        // lleva algún VX1000
     var tracks: [String: CMPersistentTrackID] = [:]     // id del clip → pista de vídeo
     var mattes: [String: CMPersistentTrackID] = [:]     // id del clip → pista de la silueta
     var sueltas: [String: CIImage] = [:]                // id del clip → imagen puesta a mano (al recortar)
     init(project: Project, size: CGSize, dir: URL, final: Bool) {
         self.project = project; self.size = size; self.dir = dir; self.final = final
         starts = project.mainStarts(); duration = project.duration
+        func es(_ f: FXUse) -> Bool { Catalog.fxDef(f.id)?.kind == .vx }
+        vx = (project.main + project.overlays).contains { $0.fx.contains(where: es) } || project.layers.contains { $0.fx.map(es) ?? false }
     }
     func with(_ p: Project) -> RenderPlan {
         let r = RenderPlan(project: p, size: size, dir: dir, final: final)
@@ -50,11 +53,13 @@ final class Renderer {
         if let url = Bundle.main.url(forResource: "default", withExtension: "metallib"), let data = try? Data(contentsOf: url) {
             let names = Catalog.fx.filter { $0.kind == .simple }.map { "fx_" + $0.id } + Catalog.trans.map { "tr_" + $0.id } + ["ajuste", "croma", "mascara", "silueta", "contorno", "cine", "grano_pro", "grano_med", "color_tonos", "marco", "ventanilla", "cinta_vhs", "minidv", "curvas", "limpia", "vx_luz", "vx_chico", "vx_log", "vx_cajah", "vx_cajav", "vx_guia", "vx_ccd", "vx_campo", "vx_tinta", "vx_cinta", "vx_sube", "century", "fluido"]
             for n in names {
-                // Estos pasos llevan logaritmos y diferencias: en 8 bits, como la vista previa, saldrían a escalones
+                // Estos pasos llevan logaritmos y diferencias: necesitan más de 8 bits. Ver también vista(_:)
                 do { kernels[n] = Self.finos.contains(n) ? try CIKernel(functionName: n, fromMetalLibraryData: data, outputPixelFormat: .RGBAh) : try CIKernel(functionName: n, fromMetalLibraryData: data) } catch { print("KERNEL-FALLA \(n): \(error)") }
             }
         } else { print("KERNEL-FALLA: no hay metallib") }
     }
+    /// Con qué se pinta la vista previa. El VX1000 guarda logaritmos y diferencias entre pasos: en 8 bits sale otra imagen (en iOS el formato de cada núcleo no se respeta; en Mac sí)
+    func vista(_ p: RenderPlan) -> CIContext { p.vx ? ctx : ligero }
     private static let finos: Set<String> = ["vx_log", "vx_cajah", "vx_cajav", "vx_guia", "vx_ccd", "vx_campo", "vx_tinta"]
     var kernelCount: Int { kernels.count }
 

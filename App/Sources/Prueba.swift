@@ -134,7 +134,7 @@ enum Prueba {
             _ = try? antes?.waitUntilCompleted(); return Date().timeIntervalSince(t) / 30 * 1000
         }
         var s: [String] = []
-        for (n, f) in [("nada", { _, _ in }), ("glitch", { c, _ in c.fx = [FXUse(id: "glitch")] }), ("vhs", { c, _ in c.fx = [FXUse(id: "vhs", k: 1)] }), ("filtro", { c, _ in c.filter = FilterUse(id: "v:KP4", k: 1, luz: 0.5) }), ("ajustes", { c, _ in c.adjust = ["contraste": 0.2, "h4": -0.4, "cm1": -0.05] }), ("grano 16", { c, _ in c.fx = [FXUse(id: "g16", k: 1)] }), ("grano foto", { c, _ in c.fx = [FXUse(id: "mmedio", k: 1)] }), ("VX1000", { c, _ in c.fx = [FXUse(id: "vx1000", k: 1)] }), ("VX1000 ojo de pez", { c, _ in c.fx = [FXUse(id: "vx1000f", k: 1)] }), ("35 mm", { c, _ in c.fx = [FXUse(id: "f35", k: 1)] })] as [(String, (inout Clip, inout [LayerFX]) -> Void)] { let v = mide(plan(f), R.ligero, doble: false); s.append(String(format: "%@ %.1f (cpu %.1f)", n, v, cpu)) }
+        for (n, f) in [("nada", { _, _ in }), ("glitch", { c, _ in c.fx = [FXUse(id: "glitch")] }), ("vhs", { c, _ in c.fx = [FXUse(id: "vhs", k: 1)] }), ("filtro", { c, _ in c.filter = FilterUse(id: "v:KP4", k: 1, luz: 0.5) }), ("ajustes", { c, _ in c.adjust = ["contraste": 0.2, "h4": -0.4, "cm1": -0.05] }), ("grano 16", { c, _ in c.fx = [FXUse(id: "g16", k: 1)] }), ("grano foto", { c, _ in c.fx = [FXUse(id: "mmedio", k: 1)] }), ("VX1000", { c, _ in c.fx = [FXUse(id: "vx1000", k: 1)] }), ("VX1000 ojo de pez", { c, _ in c.fx = [FXUse(id: "vx1000f", k: 1)] }), ("35 mm", { c, _ in c.fx = [FXUse(id: "f35", k: 1)] })] as [(String, (inout Clip, inout [LayerFX]) -> Void)] { let v = { () -> Double in let q = plan(f); return mide(q, R.vista(q), doble: false) }(); s.append(String(format: "%@ %.1f (cpu %.1f)", n, v, cpu)) }
         log("  por separado: " + s.joined(separator: " · "))
         let a = mide(plan(todo), R.ctx, doble: false), b = mide(plan(todo), R.ligero, doble: true), c7 = mide(plan(todo, 0.7), R.ligero, doble: true), c5 = mide(plan(todo, 0.48), R.ligero, doble: true)
         return String(format: "todo junto: antes %.1f ms · ahora %.1f ms · al 70 %% %.1f ms · al 48 %% %.1f ms (cpu %.1f)", a, b, c7, c5, cpu)
@@ -210,7 +210,9 @@ enum Prueba {
                 for v in ["vx1000", "vx1000n"] {
                     let u = FXUse(id: v, k: 1), a = R.effect(g, u, 0, luz: l); if let cg = R.cg(a) { try? UIImage(cgImage: cg).pngData()?.write(to: out.appendingPathComponent("proto-\(v)-\(n).png")) }
                     let p = R.effect(small(n + ".jpg", CGSize(width: 346, height: 615)), u, 0, luz: l)
-                    log(String(format: "\(v) en \(n): luz %.3f · vista previa contra exportado %.2f · en pequeño %.2f", l, dif(px(a, R.ligero), px(a, R.ctx)), dif(px(mini(p), R.ctx), px(mini(a), R.ctx))))
+                    var c = Clip(media: MediaRef(file: n + ".jpg", kind: .photo, width: 1080, height: 1920)); c.fx = [u]; var q = Project(); q.main = [c]; let pl = RenderPlan(project: q, size: CGSize(width: 1080, height: 1920), dir: base, final: false), fr = R.frame(pl, at: 0) { _ in nil }
+                    let d1 = dif(px(fr, R.vista(pl)), px(a, R.ctx)), d2 = dif(px(mini(p), R.ctx), px(mini(a), R.ctx))
+                    log(String(format: "\(v) en \(n): luz %.3f · vista previa contra exportado %.2f · en pequeño %.2f", l, d1, d2) + (d1 < 1 && d2 < 2 ? "" : " · FALLA"))
                 }
             }
             // Un proyecto con los mandos de antes: solo cuentan los que siguen existiendo
@@ -279,12 +281,12 @@ enum Prueba {
             return String(format: "%.1f s en %.0f ms, de %.1f a %.1f dB, pico %.2f", Double(x.count) / 44100, Date().timeIntervalSince(t) * 1000, e(y), e(x), x.map(abs).max() ?? 0)
         }
         await test("sonido VX1000 en estéreo") {
-            // Izquierda y derecha distintas: el centro se cierra algo, pero tienen que seguir siéndolo
+            // Izquierda y derecha distintas: los graves van al centro (con una voz el prototipo da 0,8 a 0,9), pero no puede quedar en mono
             let y = try await Media.pcm(f("voz.m4a")); var s = [Float](repeating: 0, count: y.count * 2); for i in y.indices { s[2 * i] = y[i]; s[2 * i + 1] = y[i] * 0.4 }
             let u = d.appendingPathComponent("estereo.caf"); try? FileManager.default.removeItem(at: u); try Media.write(s, u, canales: 2)
             let n = d.appendingPathComponent(try await Media.treat(u, dir: d, voice: nil, enhance: false, vx: SonidoVX())), x = try await Media.pcm(n, canales: 2)
             var l = 0.0, r = 0.0; for i in stride(from: 0, to: x.count - 1, by: 2) { l += Double(x[i] * x[i]); r += Double(x[i + 1] * x[i + 1]) }
-            let q = (r / l).squareRoot(), bien = await Media.canales(n) == 2 && q > 0.45 && q < 0.75 && abs(x.count - s.count) < 200
+            let q = (r / l).squareRoot(), bien = await Media.canales(n) == 2 && q > 0.45 && q < 0.95 && abs(x.count - s.count) < 200
             return String(format: "canales %d, derecha/izquierda %.2f, muestras %d de %d", await Media.canales(n), q, x.count, s.count) + (bien ? "" : " · FALLO")
         }
         await test("sonido VX1000 en un truco") {       // se compara luego con el prototipo

@@ -10,14 +10,14 @@ Después: Android y navegador.
 No hacer sin que lo pida: más efectos, más stickers ni plantillas.
 Sigue sin confirmar en su iPhone: subtítulos automáticos, grabar voz, cámara de la app, fluidez con varios efectos, cuánto tarda la cámara lenta fluida, y guardar y recuperar una copia en iCloud Drive. Va a montar un vídeo entero y apuntar lo que le frene.
 
-## SIGUIENTE: 0.9.3, aprobada por el usuario el 28-12-2026
-Dijo «ok» a esto, incluido publicarla cuando pase las pruebas:
-1. **Imagen**: el VX1000 nuevo en lugar del actual, de día y de noche, con sus controles (ruido, definición y color incluidos). Pasar `tools/vx1000/vx.py` a `Vx.metal`. Del filtro dijo «supongo que mejor»: lo juzgará en su iPhone con sus vídeos.
-2. **Sonido**: «el sonido 2» en lugar del actual, con su botón para quitarlo. Pasar `compacto(x, 2.1, 1.5, 1.0)` + `igual` a `pv_sonido_vx`. **Sin suavizar el rodar y sin tonos añadidos.** Lleva una saturación suave en paralelo que sí le gustó.
-3. Comprobar en la app: que se parece al prototipo a la misma escala, que va fluida, y que los proyectos con el look o el sonido viejos se abren bien (`rehaceSonido`).
-4. `novedades.json`, `MARKETING_VERSION` 0.9.3, `dev` → pruebas → `main`, y darle el enlace.
-
-Todo lo medido, el prototipo y lo descartado: `tools/vx1000/LEEME.md`.
+## Versión 0.9.3: imagen VX1000 nueva y «el sonido 2»
+Falta que lo juzgue él en su iPhone con sus vídeos: del filtro dijo «supongo que mejor».
+- **Imagen**: `Vx.metal` es `tools/vx1000/vx.py` paso a paso, en once pasadas pequeñas a unas 540 líneas y una final que amplía. Los pasos con logaritmos necesitan más de 8 bits: la vista previa de un proyecto con VX1000 se pinta con `ctx` y no con `ligero` (`Renderer.vista`). En iOS no basta con `outputPixelFormat`: la prueba del simulador daba otra imagen en la vista previa y en el Mac no.
+- **Luz normal del clip** (`Escena.swift`): la mediana de cinco momentos del archivo original. Una por archivo, para que no cambie al mover la cámara ni al dividir el clip.
+- **Mandos**: de serie es lo medido. `no` es la noche (0 a 1), sin detección automática. Las claves son nuevas (`lz no qm dr ca co ne de ru re fi en sg`) porque la escala es otra: de los proyectos viejos se conservan `ojo`, `esq`, `cuatro` y `est`. La estela de luces viene apagada: el prototipo elegido no la lleva.
+- **Sonido**: `pv_sonido_vx(x, n, ch, fs, k, golpe)` es `compacto(x, 2.1, 1.5, 1.0)` + `igual`. Va por trozos: no gasta más memoria en clips largos. A 48 kHz da lo mismo que el prototipo; por eso `Media.treat` trabaja a 48 kHz cuando no hay arreglos de voz. Sin suavizar el rodar y sin tonos añadidos. Ya no hay Cinta ni Micro.
+- `SonidoVX.actual` = 3: los clips con otra versión se rehacen al abrir el proyecto (`rehaceSonido`).
+- Comprobar otra vez el parecido: `tools/a_glsl.py` + los `proto-….png` y `truco-vx.caf` que deja la prueba en la rama `capturas`.
 
 ## Cómo se trabaja
 - Español, corto, sin jerga. Nunca soluciones de pago. Dar siempre los enlaces.
@@ -38,7 +38,7 @@ Todo lo medido, el prototipo y lo descartado: `tools/vx1000/LEEME.md`.
 - `EditorModel.swift` (acciones y deshacer), `TimelineView.swift`, `EditorView.swift`, `Panels.swift`, `Home.swift`, `Camera.swift`.
 - `Prueba.swift` y `Toques/`: pruebas automáticas; no van en el IPA.
 
-## Versión 0.9.2: sonido VX1000 rehecho
+## Versión 0.9.2: sonido VX1000 rehecho (sustituido en la 0.9.3)
 - El de la 0.9 sonaba «horrible» en su clip. Medido etapa a etapa: ensuciaban los **rebotes cortos** (sonaban a lata) y el **limitador brusco**, y salía en mono. **No volver a poner ecos, saturación ni reducción de bits.** Ahora solo hay curvas anchas, un volumen automático suave, soplido leve y el corte seco a 15 kHz, en estéreo.
 - De tres muestras (natural, cinta, micro) eligió **cinta y micro**: están los dos (`SonidoVX.tipo`, nada es cinta y 1 es micro). Dijo «aún no simula 100 %» y pidió un último retoque: Micro sigue la curva de las cintas medidas a unos 2 dB entre 80 Hz y 5 kHz; Cinta es más oscura a propósito.
 - Los proyectos con el sonido viejo (`ver` sin valor) se rehacen al abrirlos (`rehaceSonido`).
@@ -66,7 +66,7 @@ Todo lo medido, el prototipo y lo descartado: `tools/vx1000/LEEME.md`.
 - **Cámara lenta fluida**: modelo RIFE 4.17 (licencia MIT, `tools/fluido.py` lo convierte) a 640 × 384, que dice de dónde viene cada punto; la mezcla se hace a tamaño completo (hasta 1080p). Sale un vídeo con los mismos tiempos que el original y más fotogramas solo donde hacen falta, así que velocidad, curvas y sonido no cambian. Se comprobó contra fotogramas reales: kickflips de iPhone a 240 (repo LightningDrop/SkateboardML) usando uno de cada ocho; la tabla sale bien y solo se ablanda un instante cuando queda de canto. En los cortes dentro del clip no inventa nada. Interruptor en Velocidad. Comprobado en Mac con la app de verdad: 26 fotogramas de origen dan 99, sin parpadeo de brillo ni de nitidez, y el movimiento avanza parejo (antes: tres parados y un salto). La respuesta del modelo viene con relleno distinto en cada chip (`Fluido.mapa`).
 - Comprobar Swift sin Mac: el compilador de `swiftwasm/swift` (releases de GitHub) hace `swiftc -frontend -parse` de todo y compila la lógica que no usa nada de Apple.
 
-## Versión 0.6: look VX1000 (`Vx.metal`, en Película → Cinta)
+## Versión 0.6: look VX1000 (`Vx.metal`, en Película → Cinta; sustituido en la 0.9.3, solo queda la lente `century`)
 La Sony DCR-VX1000 de los vídeos de skate. **Solo la cámara: el usuario no quiere ojo de pez.** Referencia principal que pasó: https://www.youtube.com/watch?v=qxgdjzeaDmI (cinta en bruto); también medidas riwKMH2zbV8 y dYCtsA22Q7U.
 - Neutros medidos en la cinta (brillo: R,G,B): 24: 23,23,28 · 120: 123,117,116 · 152: 166,149,140 · 200: 217,196,177 · 232: 244,229,211. Un 5-8 % de la imagen reventada, negro en 14-21. Color con ~4 veces menos detalle en horizontal (4:1:1); luz con ~1,5 veces más filo en vertical.
 - Verdes a dorado, azules a lavanda, negros granate. Tres ajustes (día, atardecer, noche) y 11 controles.

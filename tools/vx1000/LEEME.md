@@ -1,5 +1,5 @@
-# VX1000 nuevo: la referencia para pasarlo a la app
-Prototipo en Python que vio el usuario el 28-12-2026. **Todavía no está en la app.** `python3 prueba.py entrada.mp4 salida.mp4` lo aplica entero.
+# VX1000 nuevo: la referencia de lo que lleva la app
+Prototipo en Python que vio el usuario el 28-12-2026. Desde la 0.9.3 está en la app (`Vx.metal` y `pv_sonido_vx` en `Nucleo.c`); esto queda como referencia. `python3 prueba.py entrada.mp4 salida.mp4` lo aplica entero.
 
 - `vx.py`: la imagen. `escena(f)` se calcula una vez por clip; `vx(f, E, noche, quem, cal, res, fil, esc)` pinta.
 - `compacto.py`: el sonido. **El elegido es «el sonido 2»: `igual(x, compacto(x, 2.1, 1.5, 1.0))`.** `cinta.py` trae la detección de golpes que usa.

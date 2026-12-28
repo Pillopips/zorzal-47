@@ -76,7 +76,7 @@ final class Compositor: NSObject, AVVideoCompositing {
         var img = Renderer.shared.frame(p, at: t) { r.sourceFrame(byTrackID: $0) }
         if p !== plan { img = img.clampedToExtent().transformed(by: .init(scaleX: plan.size.width / p.size.width, y: plan.size.height / p.size.height)).cropped(to: R) }
         let d = CIRenderDestination(pixelBuffer: out); d.colorSpace = nil
-        guard let task = try? Renderer.shared.ligero.startTask(toRender: img, from: R, to: d, at: .zero) else { huecos.signal(); r.finish(with: NSError(domain: "pips", code: 3)); return }
+        guard let task = try? Renderer.shared.vista(plan).startTask(toRender: img, from: R, to: d, at: .zero) else { huecos.signal(); r.finish(with: NSError(domain: "pips", code: 3)); return }
         let t1 = CACurrentMediaTime(), dur = i.timeRange.duration.seconds > 0 ? r.renderContext.videoComposition.frameDuration.seconds : 1 / 30.0
         fin.async {
             let info = try? task.waitUntilCompleted()
@@ -189,7 +189,7 @@ enum Builder {
         guard total > 0.03 else { return nil }
         let comp = AVMutableComposition(), mix = AVMutableAudioMix()
         let plan = RenderPlan(project: p, size: size, dir: dir, final: final)
-        do { func vx(_ f: FXUse) -> Bool { Catalog.fxDef(f.id)?.kind == .vx }; let capa = p.layers.contains { $0.fx.map(vx) ?? false }; for c in p.main + p.overlays where capa || c.fx.contains(where: vx) { _ = Escena.shared.de(c, dir) } }       // con la luz ya medida, el primer fotograma no espera
+        if plan.vx { func vx(_ f: FXUse) -> Bool { Catalog.fxDef(f.id)?.kind == .vx }; let capa = p.layers.contains { $0.fx.map(vx) ?? false }; for c in p.main + p.overlays where capa || c.fx.contains(where: vx) { _ = Escena.shared.de(c, dir) } }       // con la luz ya medida, el primer fotograma no espera
         var need: [(Double, Double, CMPersistentTrackID)] = []
         // Reloj
         guard let ck = await source(await clock()), let cv = ck.video, let ct = comp.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else { return nil }
