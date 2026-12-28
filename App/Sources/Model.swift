@@ -76,9 +76,9 @@ struct FluidoUse: Codable, Hashable { var file: String; var from: Double; var du
 /// Estabilizado: archivo con lo medido (de `from` a `hasta`, en segundos del original) e intensidad
 struct EstabUse: Codable, Hashable { var file: String; var k = 0.4; var from = 0.0; var hasta = 0.0 }
 
-/// Sonido de la VX1000: intensidad, cuánto saltan los golpes y soplido de la cinta
-/// tipo: nada es cinta, 1 es micro. ver: con qué versión del efecto se hizo; los de la 0.9 no la llevan y se rehacen al abrir el proyecto
-struct SonidoVX: Codable, Hashable { var k = 1.0; var golpe = 0.5; var ruido = 0.5; var tipo: Int? = nil; var ver: Int? = 2 }
+/// Sonido de la VX1000: intensidad y cuánto se adelantan los golpes. ruido y tipo eran de los anteriores: ya no se usan, pero están en los proyectos guardados
+/// ver: con qué versión del efecto se hizo; los que no lleven la de ahora se rehacen al abrir el proyecto
+struct SonidoVX: Codable, Hashable { static let actual = 3; var k = 1.0; var golpe = 0.5; var ruido = 0.5; var tipo: Int? = nil; var ver: Int? = SonidoVX.actual }
 
 struct OriginalMedia: Codable, Hashable { var media: MediaRef; var srcStart: Double; var srcDur: Double }
 

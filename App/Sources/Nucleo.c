@@ -205,55 +205,170 @@ static Biq biq(int t, double f, double q, double db, double fs) {
 }
 static inline double pasa(Biq *q, double x) { double y = q->b0 * x + q->b1 * q->x1 + q->b2 * q->x2 - q->a1 * q->y1 - q->a2 * q->y2; q->x2 = q->x1; q->x1 = x; q->y2 = q->y1; q->y1 = y; return y; }
 
-/// Volumen que se oye (graves descontados y presencia realzada), sin contar silencios
-static double volumen(const float *x, int n, float fs) {
-    Biq a = biq(1, 90, 0.7, 0, fs), b = biq(4, 1700, 0.7, 4, fs); int W = (int)(fs * 0.1), m = 0; double *e = malloc(sizeof(double) * (n / W + 1)), s = 0, mx = 0;
-    for (int i = 0; i < n; i++) { double v = pasa(&b, pasa(&a, x[i])); s += v * v; if ((i + 1) % W == 0) { e[m++] = s / W; mx += s / W; s = 0; } }
-    double r = 0; int c = 0; if (m) mx /= m; for (int i = 0; i < m; i++) if (e[i] > mx * 0.02) { r += e[i]; c++; }
-    free(e); return c ? sqrt(r / c) : 0;
+// «El sonido 2» del prototipo (tools/vx1000/compacto.py): tres bandas comprimidas, el golpe por delante y algo de saturación en paralelo.
+// Todo va por trozos sobre el mismo sitio: un clip de diez minutos no gasta más memoria que uno de diez segundos.
+#define DB2(x) exp((x) * 0.11512925464970228)      /* de decibelios a veces */
+static int menor(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return (x > y) - (x < y); }
+/// La de en medio de las que pasan de corte
+static double mediana(const double *v, int n, double corte, double si_no) {
+    double *o = malloc(sizeof(double) * (n + 1)); int m = 0; for (int i = 0; i < n; i++) if (v[i] > corte) o[m++] = v[i];
+    qsort(o, m, sizeof(double), menor); double r = m ? (m & 1 ? o[m / 2] : (o[m / 2 - 1] + o[m / 2]) / 2) : si_no; free(o); return r;
 }
-/// x: n muestras de cada canal, intercaladas. tipo: 0 cinta (oscura, con cuerpo), 1 micro (la curva medida en cintas de skate). k: cuánto se nota; golpe: cuánto se deja pasar el chasquido; ruido: soplido de la cinta
-void pv_sonido_vx(float *x, int n, int ch, float fs, int tipo, float k, float ruido, float golpe) {
-    if (n < 8 || k <= 0.001f || ch < 1 || ch > 2) return;
-    float *mono = malloc(sizeof(float) * n); for (int i = 0; i < n; i++) mono[i] = ch == 2 ? (x[2 * i] + x[2 * i + 1]) * 0.5f : x[i];
-    const double antes = volumen(mono, n, fs);
-    // Lo que suena normalmente en el clip, sin contar silencios ni golpes: el control de volumen trabaja alrededor de eso
-    int W = (int)(fs * 0.05), nb = n / W; double ref = -34;
-    if (nb > 0) {
-        enum { C = 120 }; int h[C] = {0}, tot = 0, ac = 0; for (int i = 0; i < nb; i++) { double e = 1e-12; for (int j = 0; j < W; j++) e += (double)mono[i * W + j] * mono[i * W + j]; int d = (int)(-10 * log10(e / W)); h[d < 0 ? 0 : d >= C ? C - 1 : d]++; }
-        for (int d = 0; d < 75; d++) tot += h[d]; for (int d = 0; d < 75; d++) { ac += h[d]; if (ac * 2 >= tot && tot) { ref = -d; break; } }
-    }
-    // 1. El micro: menos retumbe, voces y ruedas algo más delante y un final sin brillo. Todo con curvas anchas, que no pitan
-    enum { NF = 10 }; Biq f[2][NF]; const double techo = 20000 - 5200 * (k > 1 ? 1 : k), q8[4] = {0.5098, 0.6013, 0.9000, 2.5629};
-    for (int c = 0; c < ch; c++) {
-        Biq *b = f[c];
-        b[0] = biq(1, 40 + (tipo ? 85 : 70) * k, 0.70, 0, fs); b[1] = biq(1, 30 + (tipo ? 60 : 40) * k, 0.60, 0, fs);
-        if (tipo) { b[2] = biq(3, 330, 0.70, -4.5 * k, fs); b[3] = biq(2, 4300, 0.75, 4.6 * k, fs); b[4] = biq(2, 2300, 0.70, 1.8 * k, fs); b[5] = biq(4, 9500, 0.70, -4.5 * k, fs); }
-        else { b[2] = biq(3, 220, 0.65, -2.0 * k, fs); b[3] = biq(2, 1200, 0.50, 2.4 * k, fs); b[4] = biq(2, 4300, 0.80, 2.6 * k, fs); b[5] = biq(4, 6500, 0.60, -8.0 * k, fs); }
-        for (int j = 0; j < 4; j++) b[6 + j] = biq(0, techo, q8[j], 0, fs);         // el corte seco de los 32 kHz de la cámara
-    }
-    // 2. Volumen automático: uno solo para los dos canales y siempre suave. Sube lo flojo, sujeta lo fuerte y vuelve despacio
-    const double at = 1 - exp(-1 / (fs * (0.003 + 0.016 * golpe))), rl = 1 - exp(-1 / (fs * 0.26)), ms = 1 - exp(-1 / (fs * 0.010)), pend = 0.62 * (k > 1.3 ? 1.3 : k) / (1 + 0.25 * k);
-    Biq de = biq(1, 200, 0.7, 0, fs); double pot = pow(10, ref / 10), g = 0; uint32_t s = 22222; double r1[2] = {0}, r2[2] = {0};
-    const double soplo = ruido * k * 0.0042 * pow(10, (ref + 30) / 20 * 0.7);
-    for (int i = 0; i < n; i++) {
-        double d = pasa(&de, mono[i]); pot += (d * d - pot) * ms; double nv = 10 * log10(pot + 1e-9) - ref, q;
-        // Codo ancho: hasta 1 dB por encima de lo normal no hace casi nada
-        double o = nv - 1, kn = 6; q = o <= -kn / 2 ? 0 : o >= kn / 2 ? o : (o + kn / 2) * (o + kn / 2) / (2 * kn); q = -q * pend;
-        double b = -nv - 4; if (b > 0) q += (b > 14 ? 14 : b) * 0.30 * pend;          // lo flojo sube un poco
-        g += (q - g) * (q < g ? at : rl); double m = pow(10, g / 20);
-        for (int c = 0; c < ch; c++) {
-            double v = x[i * ch + c];
-            s = s * 1664525u + 1013904223u; double wn = (double)(int32_t)s / 2147483648.0; r1[c] += (wn - r1[c]) * 0.35; r2[c] += (r1[c] - r2[c]) * 0.03;
-            for (int j = 0; j < NF; j++) { if (j == 6) v += soplo * (r1[c] - r2[c]); v = pasa(&f[c][j], v); }     // el soplido también pasa por el corte
-            x[i * ch + c] = (float)(v * m);
+/// Deja pasar de f1 a f2. orden 1 usa un filtro; orden 2, dos
+static void banda(Biq *q, int orden, double f1, double f2, double fs) {
+    if (f2 > fs * 0.49) f2 = fs * 0.49;
+    double K = 2 * fs, w1 = K * tan(M_PI * f1 / fs), w2 = K * tan(M_PI * f2 / fs), bw = w2 - w1, w0 = w1 * w2;
+    for (int i = 0; i < orden; i++) {
+        double a1 = bw, a0 = w0;       // s² + a1·s + a0
+        if (orden == 2) {
+            // polos de s² − p·bw·s + w0 = 0, con p = e^(j·3π/4)
+            double pr = -M_SQRT1_2 * bw, pi = M_SQRT1_2 * bw, dr = pr * pr - pi * pi - 4 * w0, di = 2 * pr * pi, md = sqrt(dr * dr + di * di), sr = sqrt((md + dr) / 2 > 0 ? (md + dr) / 2 : 0), si = copysign(sqrt((md - dr) / 2 > 0 ? (md - dr) / 2 : 0), di);
+            double x = (pr + (i ? -sr : sr)) / 2, y = (pi + (i ? -si : si)) / 2; a1 = -2 * x; a0 = x * x + y * y;
         }
+        double d = K * K + a1 * K + a0; Biq r = {0}; r.b0 = bw * K / d; r.b2 = -r.b0; r.a1 = (2 * a0 - 2 * K * K) / d; r.a2 = (K * K - a1 * K + a0) / d; q[i] = r;
     }
-    // Mismo volumen que tenía el clip: el cambio es de carácter, no de fuerza
-    for (int i = 0; i < n; i++) mono[i] = ch == 2 ? (x[2 * i] + x[2 * i + 1]) * 0.5f : x[i];
-    double ahora = volumen(mono, n, fs), z = ahora > 1e-7 && antes > 1e-7 ? antes / ahora : 1; z = z > 6 ? 6 : z < 0.1 ? 0.1 : z;
-    double pico = 0; for (int i = 0; i < n * ch; i++) if (fabs(x[i]) > pico) pico = fabs(x[i]);
-    if (pico * z > 1.2) z = 1.2 / pico;        // antes un poco más bajo que aplastar los golpes
-    for (int i = 0; i < n * ch; i++) { double v = x[i] * z; x[i] = (float)(fabs(v) < 0.85 ? v : copysign(0.85 + 0.13 * tanh((fabs(v) - 0.85) / 0.13), v)); }
-    free(mono);
+}
+/// Compresor: ref es lo que suena normalmente en esa banda
+typedef struct { double pend, at, rl, um, sube, ms, ref, pot, g; } Comp;
+static Comp comp(double ratio, double at, double rl, double um, double sube, double fs) { Comp c = {1 - 1 / ratio, 1 - exp(-1 / (fs * at)), 1 - exp(-1 / (fs * rl)), um, sube, 1 - exp(-1 / (fs * 0.006)), 0, 0, 0}; return c; }
+static inline double nivel(Comp *c, double m) { c->pot += (m * m - c->pot) * c->ms; return 4.342944819032518 * log(c->pot + 1e-11); }
+static inline double gana(Comp *c, double m) {
+    double n = nivel(c, m) - c->ref, o = n - c->um, q = o < -3 ? 0 : o > 3 ? o : (o + 3) * (o + 3) / 12, g = -q * c->pend; if (g < -5) g = -5;
+    if (c->sube > 0 && n < -3 && n > -26) g += (n < -15 ? 12 : -n - 3) * c->sube;
+    c->g += (g - c->g) * (g < c->g ? c->at : c->rl); return DB2(c->g);
+}
+
+/// Transformada de Fourier de 1024 puntos
+static void fft(double *re, double *im, const double *c, const double *s) {
+    enum { N = 1024 };
+    for (int i = 1, j = 0; i < N; i++) { int b = N >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { double x = re[i]; re[i] = re[j]; re[j] = x; x = im[i]; im[i] = im[j]; im[j] = x; } }
+    for (int l = 2; l <= N; l <<= 1) for (int i = 0; i < N; i += l) for (int k = 0; k < l / 2; k++) {
+        int a = i + k, b = a + l / 2, w = k * (N / l); double x = re[b] * c[w] - im[b] * s[w], y = re[b] * s[w] + im[b] * c[w]; re[b] = re[a] - x; im[b] = im[a] - y; re[a] += x; im[a] += y;
+    }
+}
+/// Dónde hay golpes (la tabla contra el suelo): un salto de 9 dB entre 800 Hz y 9 kHz. Devuelve la muestra en la que empieza cada uno
+static int *golpes(const float *x, int n, int ch, double fs, int *cuantos) {
+    enum { N = 1024 }; const double H = fs * 0.005; int T = n > N ? (int)((n - N) / H) : 0, ne = 0; int *ev = malloc(sizeof(int) * (T / 20 + 2)); *cuantos = 0;
+    if (T < 20) return ev;
+    double *hf = malloc(sizeof(double) * T * 2), *tot = hf + T, w[N], cs[N], sn[N], re[N], im[N]; const int a = (int)lrint(200 * N / fs), b = (int)lrint(793.7 * N / fs), z = (int)lrint(8944.3 * N / fs);
+    for (int i = 0; i < N; i++) { cs[i] = cos(2 * M_PI * i / N); sn[i] = -sin(2 * M_PI * i / N); w[i] = 0.5 - 0.5 * cs[i]; }
+    for (int t = 0; t < T; t += 2) {        // dos trozos de una vez: uno en la parte real y otro en la imaginaria
+        int o0 = (int)(t * H), o1 = (int)((t + 1) * H); if (o1 + N > n) o1 = o0;
+        for (int i = 0; i < N; i++) { int p = (o0 + i) * ch, q = (o1 + i) * ch; re[i] = w[i] * (ch == 2 ? (x[p] + x[p + 1]) * 0.5 : x[p]); im[i] = w[i] * (ch == 2 ? (x[q] + x[q + 1]) * 0.5 : x[q]); }
+        fft(re, im, cs, sn); double s0 = 0, s1 = 0, g0 = 0, g1 = 0;
+        for (int k = a; k < z; k++) {
+            double r = re[k], i = im[k], u = re[N - k], v = im[N - k], p0 = ((r + u) * (r + u) + (i - v) * (i - v)) / 4, p1 = ((i + v) * (i + v) + (r - u) * (r - u)) / 4;
+            s0 += p0; s1 += p1; if (k >= b) { g0 += p0; g1 += p1; }
+        }
+        const double e = 1.0 / N / N; tot[t] = 10 * log10(s0 * e + 1e-13); hf[t] = g0 * e + 1e-13; if (t + 1 < T) { tot[t + 1] = 10 * log10(s1 * e + 1e-13); hf[t + 1] = g1 * e + 1e-13; }
+    }
+    double m0 = pow(10, mediana(tot, T, -90, 200) / 10); int ult = -1000;
+    for (int t = 12; t < T - 6; t++) {
+        if (t - ult < 24) continue;
+        int p = t > 27 ? t - 27 : 0; double pre = 0; for (int i = p; i < t - 3; i++) pre += hf[i]; pre /= t - 3 - p;
+        if (hf[t] > pre * 7.943282 && hf[t] > m0) { int m = t; for (int i = t + 1; i < t + 4; i++) if (hf[i] > hf[m]) m = i; ult = m; ev[ne++] = (int)(m * H) + N / 2 - (int)(0.006 * fs); }
+    }
+    free(hf); *cuantos = ne; return ev;
+}
+
+/// Reparte el sonido en tres bandas que suman exactamente el original, sin mover nada en el tiempo (ida y vuelta, mirando un poco por delante)
+enum { TROZO = 8192, MIRA = 4096 };
+typedef struct { const float *x; int n, ch, leido, hay; double ancho; Biq hp[2], ms, l1[2][2], l2[2][2]; double y[2][TROZO + MIRA], a[2][TROZO + MIRA], b[2][TROZO + MIRA], lo[2][TROZO], me[2][TROZO], hi[2][TROZO]; } Bandas;
+static Bandas *bandas(const float *x, int n, int ch, double fs, double k) {
+    Bandas *s = calloc(1, sizeof(Bandas)); s->x = x; s->n = n; s->ch = ch; s->ancho = 1 - 0.38 * k > 0 ? 1 - 0.38 * k : 0;
+    double w = tan(M_PI * 260 / fs); s->ms.b0 = 1 / (1 + w); s->ms.b1 = -s->ms.b0; s->ms.a1 = (w - 1) / (1 + w);
+    for (int c = 0; c < 2; c++) { s->hp[c] = biq(1, 48, M_SQRT1_2, 0, fs); for (int j = 0; j < 2; j++) { s->l1[c][j] = biq(0, 210, M_SQRT1_2, 0, fs); s->l2[c][j] = biq(0, 2600, M_SQRT1_2, 0, fs); } }
+    return s;
+}
+/// Prepara las siguientes TROZO muestras. Lo que lee ya no lo vuelve a mirar: se puede escribir encima
+static void sigueBandas(Bandas *s) {
+    int ini = s->hay; if (ini) { for (int c = 0; c < s->ch; c++) { memmove(s->y[c], s->y[c] + TROZO, sizeof(double) * MIRA); memmove(s->a[c], s->a[c] + TROZO, sizeof(double) * MIRA); memmove(s->b[c], s->b[c] + TROZO, sizeof(double) * MIRA); } ini = MIRA; }
+    for (int i = ini; i < TROZO + MIRA; i++, s->leido++) {
+        double v[2] = {0}; if (s->leido < s->n) for (int c = 0; c < s->ch; c++) v[c] = s->x[s->leido * s->ch + c];
+        for (int c = 0; c < s->ch; c++) v[c] = pasa(&s->hp[c], v[c]);
+        if (s->ch == 2) { double M = (v[0] + v[1]) / 2, S = pasa(&s->ms, (v[0] - v[1]) / 2) * s->ancho; v[0] = M + S; v[1] = M - S; }     // el centro firme: los lados bajan y no llevan graves
+        for (int c = 0; c < s->ch; c++) { s->y[c][i] = v[c]; s->a[c][i] = pasa(&s->l1[c][0], v[c]); s->b[c][i] = pasa(&s->l2[c][0], v[c]); }
+    }
+    s->hay = 1;
+    for (int c = 0; c < s->ch; c++) {
+        Biq p = s->l1[c][1], q = s->l2[c][1];
+        for (int i = TROZO + MIRA - 1; i >= 0; i--) { double l = pasa(&p, s->a[c][i]), m = pasa(&q, s->b[c][i]); if (i < TROZO) { s->lo[c][i] = l; s->hi[c][i] = s->y[c][i] - m; s->me[c][i] = m - l; } }
+    }
+}
+/// Volumen como lo percibe el oído (sonios): ni manda solo el golpe ni solo el rodar
+typedef struct { Biq q[2][2]; double s, ac; int i, W, m, ch; } Oido;
+static Oido oido(int ch, double fs) { Oido o = {0}; o.ch = ch; o.W = (int)(fs * 0.05); for (int c = 0; c < 2; c++) banda(o.q[c], 2, 180, 9000, fs); return o; }
+static inline void oye(Oido *o, const double *v) { double m = 0; for (int c = 0; c < o->ch; c++) m += pasa(&o->q[c][1], pasa(&o->q[c][0], v[c])); m /= o->ch; o->s += m * m; if (++o->i == o->W) { o->ac += pow(o->s / o->W, 0.3); o->m++; o->i = 0; o->s = 0; } }
+static double sonoro(const Oido *o) { return 10 / 0.3 * log10((o->m ? o->ac / o->m : o->i ? pow(o->s / o->i, 0.3) : 0) + 1e-9); }
+/// Limitador que ve venir el pico y baja entero, sin aplastarlo. Si `escribe`, deja el resultado en x; si no, solo dice cómo de fuerte sonaría
+static double limita(float *x, int n, int ch, double fs, double z, double t, int escribe) {
+    int la = (int)(fs * 0.002), ini = 0, fin = 0; double *m = malloc(sizeof(double) * la * 2), rl = 1 - exp(-1 / (fs * 0.05)), g = 1, suma = 0; int *d = malloc(sizeof(int) * (la + 1)); double *dv = m + la; Oido o = oido(ch, fs);
+    #define TOPE(I) ({ double p_ = 0; for (int c = 0; c < ch; c++) { double v_ = fabs(x[(I) * ch + c]) * z; if (v_ > p_) p_ = v_; } p_ > t ? t / p_ : 1.0; })
+    #define METE(I) { double e_ = TOPE(I); while (fin > ini && dv[(fin - 1) % la] >= e_) fin--; dv[fin % la] = e_; d[fin % la] = (I); fin++; }
+    for (int i = 0; i < la - 1 && i < n; i++) METE(i)
+    for (int i = 0; i < n; i++) {
+        if (i + la - 1 < n) METE(i + la - 1)
+        while (d[ini % la] < i) ini++;
+        double p = dv[ini % la]; g = p < g ? p : g + (p - g) * rl;
+        if (i == 0) { for (int j = 0; j < la; j++) m[j] = g; suma = g * la; } else { suma += g - m[i % la]; m[i % la] = g; }
+        double k = suma / la * z, v[2]; for (int c = 0; c < ch; c++) { v[c] = x[i * ch + c] * k; v[c] = v[c] > t ? t : v[c] < -t ? -t : v[c]; }
+        if (escribe) for (int c = 0; c < ch; c++) x[i * ch + c] = (float)v[c]; else oye(&o, v);
+    }
+    #undef METE
+    #undef TOPE
+    free(m); free(d); return escribe ? 0 : sonoro(&o);
+}
+/// x: n muestras de cada canal, intercaladas. k: cuánto se nota (1 es lo elegido); golpe: cuánto se adelanta el golpe (0,5 es lo elegido)
+void pv_sonido_vx(float *x, int n, int ch, float fs0, float k0, float golpe) {
+    if (n < 8 || k0 <= 0.001f || ch < 1 || ch > 2) return;
+    const double fs = fs0, k = k0, cuerpo = 2.1 * k, frente = 1.5 * k, denso = k, gk = 2 * golpe; double v[2] = {0};
+    Oido o = oido(ch, fs); double pico = 0; for (int i = 0; i < n; i++) { for (int c = 0; c < ch; c++) { v[c] = x[i * ch + c]; if (fabs(v[c]) > pico) pico = fabs(v[c]); } oye(&o, v); }
+    if (pico < 1e-5) return;       // silencio
+    const double antes = sonoro(&o); int ne; int *ev = golpes(x, n, ch, fs, &ne);
+    // Qué es lo normal en cada banda
+    Comp C[3] = {comp(1 + 3 * denso, 0.006, 0.11, 3, 0, fs), comp(1 + 2 * denso, 0.004, 0.16, 6, 0.12 * denso, fs), comp(1 + 1.6 * denso, 0.003, 0.09, 7, 0.12 * denso, fs)};
+    const int P = (int)(fs * 0.005), P2 = (int)(fs * 0.01); double *R = malloc(sizeof(double) * (n / P + 2) * 3); int nr = 0; const double mc = 1.0 / ch;
+    Bandas *B = bandas(x, n, ch, fs, k); Comp D[3]; memcpy(D, C, sizeof C);
+    for (int i = 0; i < n; i++) {
+        int j = i % TROZO; if (j == 0) sigueBandas(B);
+        double s[3] = {0}; for (int c = 0; c < ch; c++) { s[0] += B->lo[c][j]; s[1] += B->me[c][j]; s[2] += B->hi[c][j]; }
+        for (int b = 0; b < 3; b++) { double m = s[b] * mc; D[b].pot += (m * m - D[b].pot) * D[b].ms; }
+        if (i % P == 0) { for (int b = 0; b < 3; b++) R[b * (n / P + 2) + nr] = 10 * log10(D[b].pot + 1e-11); nr++; }
+    }
+    for (int b = 0; b < 3; b++) C[b].ref = mediana(R + b * (n / P + 2), nr, -80, -50);
+    free(B); B = bandas(x, n, ch, fs, k);
+    // Cada banda a lo suyo, el golpe por delante y el tono
+    enum { NF = 6 }; Biq f[2][NF], sb[2]; for (int c = 0; c < 2; c++) {
+        f[c][0] = biq(2, 560, 0.8, -2.4 * k, fs); f[c][1] = biq(2, 125, 0.9, 2.2 * cuerpo, fs); f[c][2] = biq(2, 3300, 0.7, 2.6 * frente, fs); f[c][3] = biq(4, 10500, M_SQRT1_2, -2.5 * k, fs);
+        f[c][4] = biq(0, 15200, 0.541196, 0, fs); f[c][5] = biq(0, 15200, 1.306563, 0, fs); banda(&sb[c], 1, 130, 5200, fs);
+    }
+    const int sub = (int)(60 * fs / 48000), dura = (int)(0.2 * fs); const double cae = 1 / (0.028 * fs), L0 = DB2(1.5 * cuerpo), H0 = DB2(2.2 * frente); int e0 = 0; double sq = 0; nr = 0;
+    for (int i = 0; i < n; i++) {
+        int j = i % TROZO; if (j == 0) sigueBandas(B);
+        while (e0 < ne && i >= ev[e0] + dura) e0++;
+        double G = 0; for (int q = e0; q < ne && ev[q] - sub <= i; q++) { int a = i - ev[q]; double w = a < 0 ? (double)(a + sub) / (sub - 1) : a < dura ? exp(-a * cae) : 0; if (w > 1) w = 1; if (w > G) G = w; }
+        G *= gk; double s[3] = {0}; for (int c = 0; c < ch; c++) { s[0] += B->lo[c][j]; s[1] += B->me[c][j]; s[2] += B->hi[c][j]; }
+        double gl = gana(&C[0], s[0] * mc) * L0, gm = gana(&C[1], s[1] * mc), gh = gana(&C[2], s[2] * mc) * H0, m = 0; if (G > 1e-4) { gl *= DB2(3.5 * cuerpo * G); gm *= DB2(1.5 * cuerpo * G); gh *= DB2(3 * frente * G); }
+        for (int c = 0; c < ch; c++) { double y = B->lo[c][j] * gl + B->me[c][j] * gm + B->hi[c][j] * gh; for (int q = 0; q < NF; q++) y = pasa(&f[c][q], y); x[i * ch + c] = (float)y; m += pasa(&sb[c], y); }
+        m *= mc; sq += m * m; if (i % P2 == 0) { R[nr++] = sq / P2; sq = 0; }
+    }
+    free(B); free(ev);
+    // Saturación suave en paralelo: arma el sonido sin romper el golpe
+    const double r = sqrt(mediana(R, nr, -1, 0) + 1e-12) * 3.2, t0 = tanh(0.15); double med[2] = {0}; for (int c = 0; c < 2; c++) banda(&sb[c], 1, 130, 5200, fs);
+    for (int i = 0; i < n; i++) for (int c = 0; c < ch; c++) { double y = x[i * ch + c]; y += (tanh(pasa(&sb[c], y) / r + 0.15) - t0) * r * 0.45 * denso; x[i * ch + c] = (float)y; med[c] += y; }
+    Comp F = comp(1 + 0.5 * denso, 0.012, 0.22, 8, 0, fs), Q = F; nr = 0;
+    for (int i = 0; i < n; i++) { double m = 0; for (int c = 0; c < ch; c++) m += x[i * ch + c] - med[c] / n; m *= mc; Q.pot += (m * m - Q.pot) * Q.ms; if (i % P == 0) R[nr++] = 10 * log10(Q.pot + 1e-11); }
+    F.ref = mediana(R, nr, -80, -50); free(R);
+    // De paso, cuántas muestras hay de cada fuerza (pasos de 0,02 dB), para saber dónde poner el tope
+    enum { NH = 8000 }; int *h = calloc(NH, sizeof(int));
+    for (int i = 0; i < n; i++) {
+        double m = 0, p = 0; for (int c = 0; c < ch; c++) { v[c] = x[i * ch + c] - med[c] / n; m += v[c]; } double g = gana(&F, m * mc);
+        for (int c = 0; c < ch; c++) { v[c] *= g; x[i * ch + c] = (float)v[c]; if (fabs(v[c]) > p) p = fabs(v[c]); }
+        int q = (int)((40 - 8.685889638 * log(p + 1e-9)) * 50); h[q < 0 ? 0 : q >= NH ? NH - 1 : q]++;
+    }
+    int q = 0; for (int s = 0, tope = (int)(n * 0.002); q < NH; q++) { s += h[q]; if (s > tope) break; }
+    const double pc = DB2(40 - q / 50.0) * 1.5; free(h);
+    // Mismo volumen al oído que tenía el clip, contando lo que quita el limitador
+    double z = 1; for (int i = 0; i < 4; i++) { z *= DB2(antes - limita(x, n, ch, fs, z, fmin(0.89, pc * z), 0)); if (z > 60) z = 60; }
+    limita(x, n, ch, fs, z, fmin(0.89, pc * z), 1);
 }

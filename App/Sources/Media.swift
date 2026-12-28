@@ -293,13 +293,14 @@ enum Media {
     static func treat(_ url: URL, dir: URL, voice: String?, enhance: Bool, vx: SonidoVX? = nil) async throws -> String {
         // Los arreglos de voz trabajan en mono; el sonido VX1000 conserva el estéreo del clip
         let ch = voice == nil && !enhance ? await canales(url) : 1
-        var x = try await pcm(url, canales: ch)
+        let hz: Double = vx != nil && voice == nil && !enhance ? 48000 : 44100      // a 48000 el sonido VX1000 es igual que el elegido
+        var x = try await pcm(url, rate: hz, canales: ch)
         guard !x.isEmpty else { throw Fail("Este clip no tiene sonido") }
         if enhance { x = clean(x) }
         if let voice { x = try effect(x, voice) }
-        if let vx { x.withUnsafeMutableBufferPointer { pv_sonido_vx($0.baseAddress, Int32($0.count / ch), Int32(ch), 44100, Int32(vx.tipo ?? 0), Float(vx.k), Float(vx.ruido), Float(vx.golpe)) } }
+        if let vx { x.withUnsafeMutableBufferPointer { pv_sonido_vx($0.baseAddress, Int32($0.count / ch), Int32(ch), Float(hz), Float(vx.k), Float(vx.golpe)) } }
         let n = "voz-" + newID() + ".caf"
-        try write(x, dir.appendingPathComponent(n), canales: ch); return n
+        try write(x, dir.appendingPathComponent(n), rate: hz, canales: ch); return n
     }
 
     /// Efectos de voz hechos a mano (solo el cambio de tono usa el sistema): suenan igual en cualquier aparato

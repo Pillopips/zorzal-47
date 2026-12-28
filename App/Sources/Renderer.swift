@@ -48,12 +48,14 @@ final class Renderer {
         ligero = CIContext(mtlDevice: device, options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull(), .workingFormat: CIFormat.BGRA8, .cacheIntermediates: false, .name: "pips.ligero"])
         photos.countLimit = 24
         if let url = Bundle.main.url(forResource: "default", withExtension: "metallib"), let data = try? Data(contentsOf: url) {
-            let names = Catalog.fx.filter { $0.kind == .simple }.map { "fx_" + $0.id } + Catalog.trans.map { "tr_" + $0.id } + ["ajuste", "croma", "mascara", "silueta", "contorno", "cine", "grano_pro", "grano_med", "color_tonos", "marco", "ventanilla", "cinta_vhs", "minidv", "curvas", "limpia", "vx", "vx_luz", "vx_ccd", "century", "fluido"]
+            let names = Catalog.fx.filter { $0.kind == .simple }.map { "fx_" + $0.id } + Catalog.trans.map { "tr_" + $0.id } + ["ajuste", "croma", "mascara", "silueta", "contorno", "cine", "grano_pro", "grano_med", "color_tonos", "marco", "ventanilla", "cinta_vhs", "minidv", "curvas", "limpia", "vx_luz", "vx_chico", "vx_log", "vx_cajah", "vx_cajav", "vx_guia", "vx_ccd", "vx_campo", "vx_tinta", "vx_cinta", "vx_sube", "century", "fluido"]
             for n in names {
-                do { kernels[n] = try CIKernel(functionName: n, fromMetalLibraryData: data) } catch { print("KERNEL-FALLA \(n): \(error)") }
+                // Estos pasos llevan logaritmos y diferencias: en 8 bits, como la vista previa, saldrían a escalones
+                do { kernels[n] = Self.finos.contains(n) ? try CIKernel(functionName: n, fromMetalLibraryData: data, outputPixelFormat: .RGBAh) : try CIKernel(functionName: n, fromMetalLibraryData: data) } catch { print("KERNEL-FALLA \(n): \(error)") }
             }
         } else { print("KERNEL-FALLA: no hay metallib") }
     }
+    private static let finos: Set<String> = ["vx_log", "vx_cajah", "vx_cajav", "vx_guia", "vx_ccd", "vx_campo", "vx_tinta"]
     var kernelCount: Int { kernels.count }
 
     private func run(_ n: String, _ e: CGRect, _ args: [Any]) -> CIImage? {
@@ -63,6 +65,12 @@ final class Renderer {
     /// Con una segunda imagen de tamaño fijo (losa de grano, tira de texto)
     private func run2(_ n: String, _ e: CGRect, _ tile: CIImage, _ args: [Any]) -> CIImage? {
         kernels[n]?.apply(extent: e, roiCallback: { i, _ in i == 1 ? tile.extent : e }, arguments: args)
+    }
+
+    /// Con varias imágenes de tamaños distintos: de cada una se puede leer cualquier parte
+    private func pasa(_ n: String, _ e: CGRect, _ im: [CIImage], _ args: [Any]) -> CIImage? {
+        let r = im.map(\.extent)
+        return kernels[n]?.apply(extent: e, roiCallback: { i, _ in r[min(Int(i), r.count - 1)] }, arguments: im + args)?.cropped(to: e)
     }
 
     /// Fotograma inventado entre a y b. x e y vienen del modelo (`Fluido`)
@@ -108,7 +116,7 @@ final class Renderer {
             if let img = quieto(clipSource(c, plan, source), c, t - c.start, plan), let l = layer(c, img, t - c.start, plan, source) { out = blend(l, over: out, c.blend, R) }
         }
         for l in p.layers.sorted(by: { $0.lane < $1.lane }) where t >= l.start - 1e-4 && t < l.start + l.dur - 1e-4 {
-            if let f = l.fx { out = effect(out, f, t - l.start) }
+            if let f = l.fx { out = effect(out, f, t - l.start, luz: Catalog.fxDef(f.id)?.kind == .vx ? luz(plan, active, t) : nil) }
             if let f = l.filter { out = filter(out, f, t - l.start) }
             if !l.adjust.isEmpty { out = adjust(out, l.adjust, t) }
         }
@@ -195,7 +203,7 @@ final class Renderer {
         if let k = c.chroma { img = run("croma", e, [img, sz, vec(k.color), CIVector(x: k.tol, y: k.soft, z: k.spill, w: 0)]) ?? img }
         if !c.adjust.isEmpty { img = adjust(img, c.adjust, t) }
         if let f = c.filter { img = filter(img, f, t) }
-        for f in c.fx { img = effect(img, f, t) }
+        for f in c.fx { img = effect(img, f, t, luz: Catalog.fxDef(f.id)?.kind == .vx ? Escena.shared.de(c, plan.dir) : nil) }
         if let s = strokeImg { img = img.composited(over: s) }
         if let f = c.marco { img = marco(img.cropped(to: e), f, t) }
         if let m = c.mask, let type = Catalog.masks.first(where: { $0.0 == m.id })?.3 {
@@ -233,17 +241,24 @@ final class Renderer {
         return clamp ? q.cropped(to: e) : q.cropped(to: e.insetBy(dx: -r * 3, dy: -r * 3))
     }
 
-    func effect(_ i: CIImage, _ f: FXUse, _ t: Double) -> CIImage {
+    /// Luz normal de lo que se ve en la pista principal, para un VX1000 puesto como capa. En una transición pasa poco a poco de un clip al otro
+    private func luz(_ plan: RenderPlan, _ active: [Int], _ t: Double) -> Double? {
+        let p = plan.project; guard let i = active.first else { return nil }
+        let a = Escena.shared.de(p.main[i], plan.dir); guard active.count > 1 else { return a }
+        return a + (Escena.shared.de(p.main[i + 1], plan.dir) - a) * min(1, max(0, (t - plan.starts[i + 1]) / max(0.01, p.transDur(i))))
+    }
+    /// luz: la normal del clip (`Escena`), para el VX1000. Sin ella se mide en la propia imagen
+    func effect(_ i: CIImage, _ f: FXUse, _ t: Double, luz: Double? = nil) -> CIImage {
         guard let d = Catalog.fxDef(f.id) else { return i }
         let e = i.extent
-        if d.kind != .simple { return analog(i, d, f, t) }
+        if d.kind != .simple { return analog(i, d, f, t, luz) }
         let rad: Double = ["desenfoque": 0.035 * f.k + 0.004, "desenfpulso": 0.02, "tilt": 0.014, "boceto": 0.006, "crt": 0.01, "rayos": 0.01][f.id] ?? 0.022
         let b = d.blur ? blurred(i, Double(max(e.width, e.height)) * rad) : i
         return run("fx_" + f.id, e, [i, b, CIVector(x: e.width, y: e.height), t * f.speed, f.k]) ?? i
     }
 
     /// Película, grano, cinta y vídeo digital. Los valores salen del preajuste salvo los que haya tocado el usuario.
-    private func analog(_ i: CIImage, _ d: FXDef, _ f: FXUse, _ t0: Double) -> CIImage {
+    private func analog(_ i: CIImage, _ d: FXDef, _ f: FXUse, _ t0: Double, _ luz: Double?) -> CIImage {
         func v(_ k: String) -> Double { f.p?[k] ?? d.v[k] ?? 0 }
         func q(_ a: Double, _ b: Double, _ c: Double, _ d: Double) -> CIVector { CIVector(x: a, y: b, z: c, w: d) }
         let e = i.extent, sz = CIVector(x: e.width, y: e.height), t = t0 * f.speed, k = f.k, zero = q(0, 0, 0, 0), side = Double(min(e.width, e.height))
@@ -258,7 +273,7 @@ final class Renderer {
             if v("cuatro") > 0.5, abs(e.width * 3 - e.height * 4) > 8 {
                 let w = min(e.width, e.height * 4 / 3).rounded(.down), h = (w * 3 / 4).rounded(.down), c = CGRect(x: e.minX + ((e.width - w) / 2).rounded(.down), y: e.minY + ((e.height - h) / 2).rounded(.down), width: w, height: h)
                 var g = f; g.p = (f.p ?? [:]).merging(["cuatro": 0]) { $1 }
-                let r = analog(i.cropped(to: c).transformed(by: .init(translationX: -c.minX, y: -c.minY)), d, g, t0).transformed(by: .init(translationX: c.minX, y: c.minY))
+                let r = analog(i.cropped(to: c).transformed(by: .init(translationX: -c.minX, y: -c.minY)), d, g, t0, luz).transformed(by: .init(translationX: c.minX, y: c.minY))
                 // Las franjas van encima: Core Image no recorta la salida del núcleo y se veían los bordes estirados
                 var out = r
                 let negro = CIImage(color: .black)
@@ -272,11 +287,16 @@ final class Renderer {
             if v("est") > 0.01, let l = run("vx_luz", e, [blurred(o, side * 0.012), sz, 0.985 - 0.25 * max(0, v("est") - 0.4)]) {
                 let c = l.applyingFilter("CIColumnAverage", parameters: ["inputExtent": CIVector(cgRect: e)]); b = c.transformed(by: .init(translationX: -c.extent.minX, y: -c.extent.minY))
             }
-            // Mismas líneas que calcula el núcleo vx, para que el filtro óptico mida justo un punto
-            let vz: Double = min(max((1.1 - Double(e.width / e.height)) / 0.54, 0), 1), alto: Double = 1 + 0.35 * vz * vz * (3 - 2 * vz)
-            let lin: Double = (340 + 280 * Double(v("def"))) * alto
-            guard let x = run("vx_ccd", e, [o, blurred(o, side * 0.045), sz, q(v("expo"), v("cal"), v("sat"), v("duro")), v("neg"), v("quem"), Double(e.height) / lin / 3]) else { return i }
-            return run2("vx", e, b, [x, b, o, sz, t, q(v("def"), v("nit"), v("sang"), v("ruido")), q(v("blo"), v("est"), v("ent"), k)]) ?? i
+            // Todo lo demás a unas 540 líneas, como la cinta, y se amplía al final: cuesta lo mismo sea cual sea el tamaño del vídeo
+            let lin: Double = min(540 * (0.6 + 0.8 * v("de")), side * 1.5) / side, peq: Double = 135 / side
+            func caja(_ k: Double) -> CGRect { CGRect(x: 0, y: 0, width: max(2, (Double(e.width) * k / 2).rounded() * 2), height: max(2, (Double(e.height) * k / 2).rounded() * 2)) }
+            func tam(_ r: CGRect) -> CIVector { CIVector(x: r.width, y: r.height) }
+            let w = caja(lin), g = caja(peq), wz = tam(w), gz = tam(g), p50 = luz ?? Escena.mide(i)
+            guard let s = pasa("vx_chico", w, [o], [sz, wz]), let l0 = pasa("vx_log", g, [s], [wz, gz]), let l1 = pasa("vx_cajah", g, [l0], [gz]), let l2 = pasa("vx_guia", g, [l1], [gz]),
+                  let l3 = pasa("vx_cajah", g, [l2], [gz]), let l4 = pasa("vx_cajav", g, [l3], [gz]),
+                  let x0 = pasa("vx_ccd", w, [s, l4], [wz, gz, q(p50, v("lz") * 1.5, v("no"), v("dr") * 2), q(v("ca"), v("co"), v("qm"), v("ne"))]),
+                  let x1 = pasa("vx_campo", w, [x0], [wz, v("fi"), v("en")]), let x2 = pasa("vx_tinta", w, [x1], [wz, v("sg")]), let x3 = pasa("vx_cinta", w, [x2], [wz, t, q(v("re"), v("ru"), v("no"), 0)]) else { return i }
+            return pasa("vx_sube", e, [x3, o, b], [wz, sz, q(k, v("est"), 0, 0)]) ?? i
         case .film:
             let glow = v("hal") > 0.01 || v("bloom") > 0.01
             let b = glow ? blurred(o, side * 0.022) : o

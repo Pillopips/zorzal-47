@@ -15,8 +15,8 @@ int pv_mueve(const uint8_t *a, const uint8_t *b, int w, int h, const float *ant,
 /// asp: ancho / alto · k: intensidad de 0 a 1 · corr: n × 4, cómo hay que mover cada fotograma · devuelve cuánto hay que ampliar para que no se vean los bordes
 float pv_suaviza(const float *mov, const uint8_t *corte, int n, float asp, float fps, float k, float *corr);
 
-/// Sonido de la Sony DCR-VX1000 sobre n muestras por canal, intercaladas (ch 1 o 2). tipo: 0 cinta, 1 micro · k: fuerza (1 es lo elegido)
-/// ruido: soplido de la cinta (0 a 1) · golpe: cuánto se deja pasar el chasquido (0 a 1). Sale al mismo volumen que entra. Ver ESTADO.md
-void pv_sonido_vx(float *x, int n, int ch, float fs, int tipo, float k, float ruido, float golpe);
+/// «El sonido 2» del look VX1000 sobre n muestras por canal, intercaladas (ch 1 o 2). k: fuerza (1 es lo elegido) · golpe: cuánto se adelantan los golpes (0 a 1; 0,5 es lo elegido)
+/// Sale al mismo volumen que entra. Es tools/vx1000/compacto.py; a 48000 da lo mismo que el prototipo
+void pv_sonido_vx(float *x, int n, int ch, float fs, float k, float golpe);
 
 #endif

@@ -134,7 +134,7 @@ enum Prueba {
             _ = try? antes?.waitUntilCompleted(); return Date().timeIntervalSince(t) / 30 * 1000
         }
         var s: [String] = []
-        for (n, f) in [("nada", { _, _ in }), ("glitch", { c, _ in c.fx = [FXUse(id: "glitch")] }), ("vhs", { c, _ in c.fx = [FXUse(id: "vhs", k: 1)] }), ("filtro", { c, _ in c.filter = FilterUse(id: "v:KP4", k: 1, luz: 0.5) }), ("ajustes", { c, _ in c.adjust = ["contraste": 0.2, "h4": -0.4, "cm1": -0.05] }), ("grano 16", { c, _ in c.fx = [FXUse(id: "g16", k: 1)] }), ("grano foto", { c, _ in c.fx = [FXUse(id: "mmedio", k: 1)] }), ("VX1000", { c, _ in c.fx = [FXUse(id: "vx1000", k: 1)] }), ("35 mm", { c, _ in c.fx = [FXUse(id: "f35", k: 1)] })] as [(String, (inout Clip, inout [LayerFX]) -> Void)] { let v = mide(plan(f), R.ligero, doble: false); s.append(String(format: "%@ %.1f (cpu %.1f)", n, v, cpu)) }
+        for (n, f) in [("nada", { _, _ in }), ("glitch", { c, _ in c.fx = [FXUse(id: "glitch")] }), ("vhs", { c, _ in c.fx = [FXUse(id: "vhs", k: 1)] }), ("filtro", { c, _ in c.filter = FilterUse(id: "v:KP4", k: 1, luz: 0.5) }), ("ajustes", { c, _ in c.adjust = ["contraste": 0.2, "h4": -0.4, "cm1": -0.05] }), ("grano 16", { c, _ in c.fx = [FXUse(id: "g16", k: 1)] }), ("grano foto", { c, _ in c.fx = [FXUse(id: "mmedio", k: 1)] }), ("VX1000", { c, _ in c.fx = [FXUse(id: "vx1000", k: 1)] }), ("VX1000 ojo de pez", { c, _ in c.fx = [FXUse(id: "vx1000f", k: 1)] }), ("35 mm", { c, _ in c.fx = [FXUse(id: "f35", k: 1)] })] as [(String, (inout Clip, inout [LayerFX]) -> Void)] { let v = mide(plan(f), R.ligero, doble: false); s.append(String(format: "%@ %.1f (cpu %.1f)", n, v, cpu)) }
         log("  por separado: " + s.joined(separator: " · "))
         let a = mide(plan(todo), R.ctx, doble: false), b = mide(plan(todo), R.ligero, doble: true), c7 = mide(plan(todo, 0.7), R.ligero, doble: true), c5 = mide(plan(todo, 0.48), R.ligero, doble: true)
         return String(format: "todo junto: antes %.1f ms · ahora %.1f ms · al 70 %% %.1f ms · al 48 %% %.1f ms (cpu %.1f)", a, b, c7, c5, cpu)
@@ -178,15 +178,16 @@ enum Prueba {
         m.sel = nil; m.panel = .layerFilm; m.addLayer(LayerFX(kind: "efecto", fx: FXUse(id: "vhs", k: 1))); ve("capa nueva sin cerrar", m.panel == .layerFilm && m.layerFX != nil); let antes = m.undoStack.count; m.descarta(); ve("descartar capa", m.sel == nil && m.p.layers.count == p.layers.count && m.undoStack.count < antes)
         // Un proyecto de la 0.9 con el sonido viejo se actualiza solo al abrirlo
         var q = p; q.main[0].vxSon = try JSONDecoder().decode(SonidoVX.self, from: Data("{\"k\":1,\"golpe\":0.5,\"ruido\":0.5}".utf8)); q.main[0].audioFile = "voz-vieja.caf"; ve("el viejo se reconoce", q.main[0].vxSon?.ver == nil)
+        q.main[1].vxSon = try JSONDecoder().decode(SonidoVX.self, from: Data("{\"k\":1.2,\"golpe\":0.5,\"ruido\":0.5,\"tipo\":1,\"ver\":2}".utf8)); q.main[1].audioFile = "voz-vieja2.caf"       // y uno de la 0.9.2
         let m2 = EditorModel(q); for _ in 0..<300 where m2.busy != nil { try? await Task.sleep(nanoseconds: 100_000_000) }
-        ve("sonido viejo rehecho", m2.p.main[0].vxSon == SonidoVX() && m2.p.main[0].audioFile != "voz-vieja.caf" && m2.undoStack.isEmpty); m2.close()
+        ve("sonido viejo rehecho", m2.p.main[0].vxSon == SonidoVX() && m2.p.main[0].audioFile != "voz-vieja.caf" && m2.p.main[1].vxSon == SonidoVX() && m2.p.main[1].audioFile != "voz-vieja2.caf" && m2.undoStack.isEmpty); m2.close()
         m.close(); try? FileManager.default.removeItem(at: Store.dir(p.id)); Store.shared.projects.removeAll { $0.id == "paneles" }
         return mal.isEmpty ? "bien" : "FALLO: " + mal.joined(separator: ", ")
     }
 
     static func motor() async {
         let R = Renderer.shared
-        log(out.path); log("núcleos \(R.kernelCount) de \(Catalog.fx.filter { $0.kind == .simple }.count + Catalog.trans.count + 20)")
+        log(out.path); log("núcleos \(R.kernelCount) de \(Catalog.fx.filter { $0.kind == .simple }.count + Catalog.trans.count + 28)")
         let S = CGSize(width: 180, height: 320), a = small("f1.jpg", S), b = small("f2.jpg", S), full = CGSize(width: 540, height: 960), A = small("f2.jpg", full)
         func down(_ i: CIImage) -> CIImage { R.cg(i.cropped(to: CGRect(origin: .zero, size: full))).map { CIImage(cgImage: $0, options: [.colorSpace: NSNull()]).applyingFilter("CILanczosScaleTransform", parameters: ["inputScale": 1 / 3.0]) } ?? i }
         sheet("efectos", Catalog.fx.map { ($0.name, down(R.effect(A, FXUse(id: $0.id, k: $0.kind == .simple ? 0.75 : 1), 0.37))) }, 11, S)
@@ -200,6 +201,21 @@ enum Prueba {
         sheet("fugas", Catalog.trans.filter { $0.cat == "Fugas" }.flatMap { d -> [(String, CIImage?)] in [0.2, 0.36, 0.5, 0.64, 0.8].map { k in ("\(d.name) \(k)", R.transitionPreview(d.id, a, b, k)) } }, 10, S)
         sheet("color", [("original", b), ("curva S", R.adjust(b, ["cm1": -0.08, "cm3": 0.08], 0)), ("rojo +", R.adjust(b, ["cr2": 0.15], 0)), ("azul", R.adjust(b, ["cb0": 0.12, "cb4": -0.12], 0)), ("lavado", R.adjust(b, ["cm0": 0.15, "cm4": -0.1], 0)), ("global", R.adjust(b, ["glT": 0.55, "glS": 0.7], 0)), ("ruedas", R.adjust(b, ["shT": 0.6, "shS": 0.6, "hiT": 0.1, "hiS": 0.6], 0)), ("ruido 80", R.adjust(b, ["limpia": 0.8], 0))], 8, S)
         for v in ["vx1000", "vx1000t", "vx1000n", "vx1000f", "vx1000c", "vx1000a"] { let g = small("f1.jpg", CGSize(width: 1080, height: 1920)); if let cg = R.cg(R.effect(g, FXUse(id: v, k: 1), 0.5)) { try? UIImage(cgImage: cg).jpegData(compressionQuality: 0.9)?.write(to: out.appendingPathComponent("look-\(v).jpg")) } }
+        // Para compararlo con el prototipo, y que la vista previa (8 bits, y más pequeña si hace falta) se vea como lo exportado
+        do {
+            func px(_ i: CIImage, _ c: CIContext) -> [UInt8] { let w = Int(i.extent.width), h = Int(i.extent.height); var p = [UInt8](repeating: 0, count: w * h * 4); c.render(i, toBitmap: &p, rowBytes: w * 4, bounds: i.extent, format: .RGBA8, colorSpace: nil); return p }
+            func dif(_ a: [UInt8], _ b: [UInt8]) -> Double { zip(a, b).reduce(0.0) { $0 + abs(Double($1.0) - Double($1.1)) } / Double(max(1, a.count)) }
+            func mini(_ i: CIImage) -> CIImage { let z = CGAffineTransform(scaleX: 60 / i.extent.width, y: 106 / i.extent.height); return i.clampedToExtent().applyingFilter("CIGaussianBlur", parameters: ["inputRadius": i.extent.width / 60]).transformed(by: z).cropped(to: CGRect(x: 0, y: 0, width: 60, height: 106)) }
+            for n in ["f1", "f2", "f3"] { let g = small(n + ".jpg", CGSize(width: 1080, height: 1920)), l = Escena.mide(g)
+                for v in ["vx1000", "vx1000n"] {
+                    let u = FXUse(id: v, k: 1), a = R.effect(g, u, 0, luz: l); if let cg = R.cg(a) { try? UIImage(cgImage: cg).pngData()?.write(to: out.appendingPathComponent("proto-\(v)-\(n).png")) }
+                    let p = R.effect(small(n + ".jpg", CGSize(width: 346, height: 615)), u, 0, luz: l)
+                    log(String(format: "\(v) en \(n): luz %.3f · vista previa contra exportado %.2f · en pequeño %.2f", l, dif(px(a, R.ligero), px(a, R.ctx)), dif(px(mini(p), R.ctx), px(mini(a), R.ctx))))
+                }
+            }
+            // Un proyecto con los mandos de antes: solo cuentan los que siguen existiendo
+            let g = small("f2.jpg", CGSize(width: 540, height: 960)), s = dif(px(R.effect(g, FXUse(id: "vx1000", k: 1, p: ["cal": 1.4, "def": 0.9, "quem": 1, "ruido": 1.5, "ojo": 0.3]), 0, luz: 0.6), R.ctx), px(R.effect(g, FXUse(id: "vx1000", k: 1, p: ["ojo": 0.3]), 0, luz: 0.6), R.ctx)); log(String(format: "mandos de la 0.9.2: diferencia %.2f \(s < 0.01 ? "bien" : "FALLA")", s))
+        }
         // Las franjas del 4:3 tienen que ser negras de verdad
         do { let im = R.effect(small("f1.jpg", CGSize(width: 1080, height: 1920)), FXUse(id: "vx1000c", k: 1), 0.5)
             for y in [40.0, 1780.0] { if let d = R.cg(im.cropped(to: CGRect(x: 0, y: y, width: 1080, height: 100)))?.dataProvider?.data as Data? { var mx = 0; for (n, b) in d.enumerated() where n % 4 != 3 { mx = max(mx, Int(b)) }; log("franja 4:3 en \(Int(y)): máximo \(mx) \(mx < 4 ? "bien" : "FALLA")") } } }
@@ -258,23 +274,22 @@ enum Prueba {
         log("versiones: " + [("0.10", "0.9"), ("0.9", "0.10"), ("0.8", "0.7.1"), ("0.8", "0.8"), ("1", "0.9.9")].map { "\($0.0)>\($0.1) \(Version.mayor($0.0, $0.1))" }.joined(separator: " · "))
         await test("sonido VX1000") {
             var x = try await Media.pcm(f("voz.m4a")); let y = x; let t = Date()
-            x.withUnsafeMutableBufferPointer { pv_sonido_vx($0.baseAddress, Int32($0.count), 1, 44100, 1, 1, 0.5, 0.5) }
+            x.withUnsafeMutableBufferPointer { pv_sonido_vx($0.baseAddress, Int32($0.count), 1, 44100, 1, 0.5) }
             func e(_ v: [Float]) -> Double { 10 * log10(v.reduce(0.0) { $0 + Double($1 * $1) } / Double(max(1, v.count)) + 1e-12) }
             return String(format: "%.1f s en %.0f ms, de %.1f a %.1f dB, pico %.2f", Double(x.count) / 44100, Date().timeIntervalSince(t) * 1000, e(y), e(x), x.map(abs).max() ?? 0)
         }
         await test("sonido VX1000 en estéreo") {
-            // Izquierda y derecha distintas: tienen que seguir siéndolo, y cinta y micro no pueden sonar igual
+            // Izquierda y derecha distintas: el centro se cierra algo, pero tienen que seguir siéndolo
             let y = try await Media.pcm(f("voz.m4a")); var s = [Float](repeating: 0, count: y.count * 2); for i in y.indices { s[2 * i] = y[i]; s[2 * i + 1] = y[i] * 0.4 }
             let u = d.appendingPathComponent("estereo.caf"); try? FileManager.default.removeItem(at: u); try Media.write(s, u, canales: 2)
-            var v: [String] = []; var tonos: [Double] = []
-            for t in [nil, 1] as [Int?] {
-                let n = d.appendingPathComponent(try await Media.treat(u, dir: d, voice: nil, enhance: false, vx: SonidoVX(tipo: t))), x = try await Media.pcm(n, canales: 2)
-                var l = 0.0, r = 0.0, dif = 0.0; for i in stride(from: 2, to: x.count - 1, by: 2) { l += Double(x[i] * x[i]); r += Double(x[i + 1] * x[i + 1]); dif += Double((x[i] - x[i - 2]) * (x[i] - x[i - 2])) }
-                tonos.append(dif / l); v.append(String(format: "canales %d, derecha/izquierda %.2f, muestras %d de %d", await Media.canales(n), (r / l).squareRoot(), x.count, s.count))
-                if await Media.canales(n) != 2 || abs((r / l).squareRoot() - 0.4) > 0.08 || abs(x.count - s.count) > 4 { v.append("FALLO") }
-            }
-            if tonos[1] < tonos[0] * 1.15 { v.append("FALLO: suenan igual") }
-            return v.joined(separator: " · ")
+            let n = d.appendingPathComponent(try await Media.treat(u, dir: d, voice: nil, enhance: false, vx: SonidoVX())), x = try await Media.pcm(n, canales: 2)
+            var l = 0.0, r = 0.0; for i in stride(from: 0, to: x.count - 1, by: 2) { l += Double(x[i] * x[i]); r += Double(x[i + 1] * x[i + 1]) }
+            let q = (r / l).squareRoot(), bien = await Media.canales(n) == 2 && q > 0.45 && q < 0.75 && abs(x.count - s.count) < 200
+            return String(format: "canales %d, derecha/izquierda %.2f, muestras %d de %d", await Media.canales(n), q, x.count, s.count) + (bien ? "" : " · FALLO")
+        }
+        await test("sonido VX1000 en un truco") {       // se compara luego con el prototipo
+            let n = try await Media.treat(f("truco240.mov"), dir: d, voice: nil, enhance: false, vx: SonidoVX()), to = out.appendingPathComponent("truco-vx.caf")
+            try? FileManager.default.removeItem(at: to); try FileManager.default.copyItem(at: d.appendingPathComponent(n), to: to); return n
         }
         await test("estabilizar") {
             // El mismo vídeo quieto con un temblor conocido: al estabilizarlo tiene que volver a estar quieto

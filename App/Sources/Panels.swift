@@ -14,7 +14,7 @@ extension Panel {
     }
     var height: CGFloat {
         switch self {
-        case .volume: return 196; case .estab: return 200; case .sonidoVX: return 330; case .opacity, .slip: return 112; case .kfEase, .beats: return 130; case .paste: return 190; case .adjust, .layerAdjust: return 400; case .marco, .marcoTodo: return 330; case .filters, .layerFilters: return 346
+        case .volume: return 196; case .estab: return 200; case .sonidoVX: return 250; case .opacity, .slip: return 112; case .kfEase, .beats: return 130; case .paste: return 190; case .adjust, .layerAdjust: return 400; case .marco, .marcoTodo: return 330; case .filters, .layerFilters: return 346
         case .effects, .layerEffects, .film, .layerFilm, .transition, .looks: return 366; case .speed: return 430; case .textEdit, .captionStyle: return 330; case .anim, .cutout, .chroma, .mask: return 270; case .captions: return 290
         case .sfx, .stickers, .tts: return 330; default: return 230
         }
@@ -80,6 +80,8 @@ final class Baker: ObservableObject {
     private var asked: Set<String> = [], queue: [(String, (CIImage) -> CIImage)] = [], started = false
     @MainActor func setup(_ m: EditorModel, _ panel: Panel) {
         guard !started else { return }; started = true
+        // Medir la luz de los clips antes de que elija un VX1000: así entra sin parón
+        if panel == .film || panel == .layerFilm { let l = panel == .film ? m.clip.map { [$0] } ?? [] : m.p.main, z = m.dir; DispatchQueue.global(qos: .userInitiated).async { for c in l { _ = Escena.shared.de(c, z) } } }
         let d = m.dir, t = m.time, id = m.sel?.id; var q = m.p; q.texts = []
         // Sin lo que ya lleva puesto de la misma familia: si no, cada miniatura saldría con el efecto dos veces
         func limpia(_ c: inout Clip) {
@@ -1083,14 +1085,12 @@ struct SonidoVXPanel: View {
     @State private var b: SonidoVX?
     var body: some View {
         if let v = b ?? m.clip?.vxSon {
-            Chips(items: [(0, "Cinta"), (1, "Micro")], on: v.tipo ?? 0) { t in var x = v; x.tipo = t == 0 ? nil : t; b = x; m.sonidoVX(x, todos: m.enTodos) { b = nil; suena() } }
             fila(soloMandos ? "Fuerza" : "Intensidad", v.k, 0.2, 1.6) { var x = v; x.k = $0; b = x }
             fila("Golpes", v.golpe, 0, 1) { var x = v; x.golpe = $0; b = x }
-            fila("Soplido", v.ruido, 0, 1) { var x = v; x.ruido = $0; b = x }
             if !soloMandos { BigButton(icon: "nosign", name: "Quitar") { b = nil; m.sonidoVX(nil, todos: m.enTodos) }.padding(.horizontal, 16) }
         } else {
             BigButton(icon: "waveform", name: "Poner el sonido VX1000") { m.sonidoVX(SonidoVX(), todos: m.enTodos) { suena() } }.padding(.horizontal, 16).padding(.top, 6)
-            Text("Dos caracteres: Cinta, oscuro y con cuerpo; Micro, con las ruedas y los golpes delante. No cambia la imagen.").font(.footnote).foregroundStyle(.gray).multilineTextAlignment(.center).padding(.horizontal, 30).padding(.top, 6)
+            Text("Más cuerpo y los golpes delante, sin subir el volumen. No cambia la imagen.").font(.footnote).foregroundStyle(.gray).multilineTextAlignment(.center).padding(.horizontal, 30).padding(.top, 6)
         }
     }
     func fila(_ n: String, _ v: Double, _ lo: Double, _ hi: Double, _ set: @escaping (Double) -> Void) -> some View {

@@ -189,6 +189,7 @@ enum Builder {
         guard total > 0.03 else { return nil }
         let comp = AVMutableComposition(), mix = AVMutableAudioMix()
         let plan = RenderPlan(project: p, size: size, dir: dir, final: final)
+        do { func vx(_ f: FXUse) -> Bool { Catalog.fxDef(f.id)?.kind == .vx }; let capa = p.layers.contains { $0.fx.map(vx) ?? false }; for c in p.main + p.overlays where capa || c.fx.contains(where: vx) { _ = Escena.shared.de(c, dir) } }       // con la luz ya medida, el primer fotograma no espera
         var need: [(Double, Double, CMPersistentTrackID)] = []
         // Reloj
         guard let ck = await source(await clock()), let cv = ck.video, let ct = comp.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else { return nil }

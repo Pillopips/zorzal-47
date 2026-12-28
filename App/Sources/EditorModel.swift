@@ -699,9 +699,9 @@ final class EditorModel: ObservableObject {
             luego()
         }
     }
-    /// El sonido VX1000 se rehízo en la 0.9.2: los clips que lleven el viejo se actualizan al abrir el proyecto, sin contar en el historial
+    /// El sonido VX1000 se rehízo en la 0.9.2 y en la 0.9.3: los clips que lleven el viejo se actualizan al abrir el proyecto, sin contar en el historial
     private func rehaceSonido() {
-        let l = (p.main + p.overlays).filter { $0.vxSon != nil && $0.vxSon?.ver == nil && $0.media.hasAudio }
+        let l = (p.main + p.overlays).filter { $0.vxSon != nil && $0.vxSon?.ver != SonidoVX.actual && $0.media.hasAudio }
         guard !l.isEmpty else { return }
         run("Actualizando el sonido VX1000…") { [self] pr in
             var f: [String: String] = [:]
